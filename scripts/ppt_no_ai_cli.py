@@ -192,17 +192,19 @@ def recommend_effect_pack(discipline: str, target_player: str) -> str:
   return "editorial-east"
 
 
-def find_template(tpl_id: str | None, discipline: str | None = None) -> dict[str, Any]:
+def find_template(tpl_id: str | None, discipline: str | None = None, seed_text: str = "") -> dict[str, Any]:
   all_t = load_templates()
   if tpl_id:
     for t in all_t:
       if t["id"] == tpl_id:
         return t
   if discipline:
-    for t in all_t:
-      if discipline.lower() in [d.lower() for d in t.get("disciplines", [])]:
-        return t
-  return all_t[0]
+    matches = [t for t in all_t if discipline.lower() in [d.lower() for d in t.get("disciplines", [])] or discipline.lower() in t.get("family", "").lower()]
+    if matches:
+      pick = sum(ord(ch) for ch in seed_text) % len(matches) if seed_text else 0
+      return matches[pick]
+  pick = sum(ord(ch) for ch in seed_text) % len(all_t) if seed_text else 0
+  return all_t[pick]
 
 
 # ==========================================================
@@ -685,10 +687,10 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
     print(json.dumps({"ok": False, "stage": "validate", "repairs": repairs, "errors": errors[:8]}, ensure_ascii=False))
     sys.exit(1)
 
-  # 2. Resolve template & compile PPTX only
+  # 2. Resolve template (diverse per topic when unspecified) & compile PPTX only
   tpl_id = args.template or bp.get("template_id") or (req or {}).get("template_id")
   disc = (req or {}).get("discipline") or bp.get("discipline")
-  tpl = find_template(tpl_id, disc)
+  tpl = find_template(tpl_id, disc, seed_text=bp.get("deck_title", ""))
   out_pptx = Path(args.output)
   build_res = render_engine.compile_deck_pptx(bp, tpl, req, out_pptx, None)
 

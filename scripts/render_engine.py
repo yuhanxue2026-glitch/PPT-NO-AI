@@ -25,56 +25,38 @@ except ImportError:
 PX_TO_EMU = 6350  # 1920 * 6350 = 12,192,000 EMU (13.333 in wide)
 
 EFFECT_PACK_PRESETS: dict[str, list[str]] = {
-    "editorial-east": [
-        "20-brush-calligraphy-mask",
-        "05-fan-card-relay",
-        "13-moving-spotlight-veil",
-        "27-film-noir-grain",
-        "34-trigger-stage-deduction",
-        "38-progress-ribbon-sync",
-        "42-gif-luminous-finale",
-    ],
-    "cyber-tech": [
-        "22-neon-outline-glow",
-        "21-rgb-glitch-offset",
-        "41-hud-radar-scanline",
-        "25-frosted-glassmorphism",
-        "26-fluid-mesh-gradient",
-        "31-dark-light-toggle",
-        "38-progress-ribbon-sync",
-    ],
-    "cinematic": [
-        "29-cinematic-letterbox",
-        "26-fluid-mesh-gradient",
-        "04-multi-layer-parallax",
-        "13-moving-spotlight-veil",
-        "39-camera-shutter-iris",
-        "40-curtain-doors-split",
-        "42-gif-luminous-finale",
-    ],
-    "interactive-lab": [
-        "31-dark-light-toggle",
-        "32-accordion-expand-panel",
-        "34-trigger-stage-deduction",
-        "37-morph-number-counter",
-        "38-progress-ribbon-sync",
-    ],
-    "wps-safe": [
-        "20-brush-calligraphy-mask",
-        "25-frosted-glassmorphism",
-        "26-fluid-mesh-gradient",
-        "27-film-noir-grain",
-        "38-progress-ribbon-sync",
-        "40-curtain-doors-split",
-        "42-gif-luminous-finale",
-    ],
+    "editorial-east": ["20-brush-calligraphy-mask", "05-fan-card-relay", "13-moving-spotlight-veil", "27-film-noir-grain", "34-trigger-stage-deduction", "38-progress-ribbon-sync", "42-gif-luminous-finale"],
+    "neo-guochao": ["20-brush-calligraphy-mask", "26-fluid-mesh-gradient", "40-curtain-doors-split", "05-fan-card-relay", "31-dark-light-toggle", "38-progress-ribbon-sync", "42-gif-luminous-finale"],
+    "cyber-tech": ["22-neon-outline-glow", "21-rgb-glitch-offset", "41-hud-radar-scanline", "25-frosted-glassmorphism", "26-fluid-mesh-gradient", "31-dark-light-toggle", "38-progress-ribbon-sync"],
+    "cinematic": ["29-cinematic-letterbox", "26-fluid-mesh-gradient", "04-multi-layer-parallax", "13-moving-spotlight-veil", "39-camera-shutter-iris", "40-curtain-doors-split", "42-gif-luminous-finale"],
+    "swiss-minimal": ["38-progress-ribbon-sync", "02-infinite-canvas-pan", "25-frosted-glassmorphism", "31-dark-light-toggle", "40-curtain-doors-split"],
+    "journal-clean": ["38-progress-ribbon-sync", "27-film-noir-grain", "34-trigger-stage-deduction", "02-infinite-canvas-pan"],
+    "film-documentary": ["29-cinematic-letterbox", "27-film-noir-grain", "36-polaroid-scatter-deal", "39-camera-shutter-iris", "13-moving-spotlight-veil"],
+    "morandi-soft": ["26-fluid-mesh-gradient", "25-frosted-glassmorphism", "12-origami-panel-fold", "36-polaroid-scatter-deal", "38-progress-ribbon-sync"],
+    "startup-pitch": ["26-fluid-mesh-gradient", "31-dark-light-toggle", "41-hud-radar-scanline", "37-morph-number-counter", "40-curtain-doors-split", "42-gif-luminous-finale"],
+    "global-keynote": ["29-cinematic-letterbox", "26-fluid-mesh-gradient", "31-dark-light-toggle", "39-camera-shutter-iris", "38-progress-ribbon-sync", "42-gif-luminous-finale"],
+    "interactive-lab": ["31-dark-light-toggle", "32-accordion-expand-panel", "34-trigger-stage-deduction", "37-morph-number-counter", "38-progress-ribbon-sync"],
+    "wps-safe": ["20-brush-calligraphy-mask", "25-frosted-glassmorphism", "26-fluid-mesh-gradient", "27-film-noir-grain", "38-progress-ribbon-sync", "40-curtain-doors-split", "42-gif-luminous-finale"],
+}
+
+FAMILY_DEFAULT_PACK: dict[str, str] = {
+    "eastern-civic": "editorial-east",
+    "silicon-tech": "cyber-tech",
+    "swiss-business": "swiss-minimal",
+    "journal-academic": "journal-clean",
+    "documentary-photo": "film-documentary",
+    "morandi-aesthetic": "morandi-soft",
+    "pitch-competition": "startup-pitch",
+    "global-elite": "global-keynote",
 }
 
 
-def resolve_slide_effects(sdata: dict[str, Any], blueprint: dict[str, Any], req_card: dict[str, Any] | None) -> set[str]:
-  """Merge deck/requirement effect_pack with slide-level effects."""
+def resolve_slide_effects(sdata: dict[str, Any], blueprint: dict[str, Any], req_card: dict[str, Any] | None, template: dict[str, Any] | None = None) -> set[str]:
+  """Merge deck/requirement effect_pack with slide-level effects; auto-pair by template family."""
   active: set[str] = set()
   pack = sdata.get("effect_pack") or blueprint.get("effect_pack") or (req_card or {}).get("effect_pack")
+  if not pack and template:
+    pack = FAMILY_DEFAULT_PACK.get(template.get("family", ""), "editorial-east")
   if pack and pack in EFFECT_PACK_PRESETS:
     active.update(EFFECT_PACK_PRESETS[pack])
   for eff in (req_card or {}).get("selected_effects", []) or []:
@@ -84,6 +66,33 @@ def resolve_slide_effects(sdata: dict[str, Any], blueprint: dict[str, Any], req_
   for eff in sdata.get("effects", []) or []:
     active.add(str(eff))
   return active
+
+
+def choreograph_slide_effects(idx: int, total: int, arch: str, dark: bool, base_effs: set[str]) -> set[str]:
+  """Vary effects dynamically by slide narrative role so decks feel designed, never mechanical."""
+  effs = set(base_effs)
+  # 1. Cover: keep cinematic opener clean (no HUD clutter or neon box)
+  if idx == 0 or arch == "cover_cutout":
+    effs.discard("41-hud-radar-scanline")
+    effs.discard("22-neon-outline-glow")
+    effs.discard("21-rgb-glitch-offset")
+    effs.discard("31-dark-light-toggle")
+    return effs
+  # 2. References & ending: keep academic bibliography crisp and uncluttered
+  if arch in ("references_grid", "gif_ending"):
+    for noisy in ("41-hud-radar-scanline", "22-neon-outline-glow", "21-rgb-glitch-offset", "29-cinematic-letterbox"):
+      effs.discard(noisy)
+    return effs
+  # 3. Light/data/timeline slides: keep readable, fire glitch/neon/HUD only on dark climax slides
+  if not dark or arch in ("scroll_timeline", "split_compare", "three_pillars", "timeline_sequence"):
+    effs.discard("22-neon-outline-glow")
+    effs.discard("21-rgb-glitch-offset")
+    if arch not in ("fan_chart_relay", "spotlight_steps"):
+      effs.discard("41-hud-radar-scanline")
+  # 4. Letterbox reserved for cover/spotlight/ending beats rather than every body slide
+  if arch not in ("cover_cutout", "spotlight_steps", "wave_bridge", "gif_ending"):
+    effs.discard("29-cinematic-letterbox")
+  return effs
 
 
 def px(v: float) -> int:
@@ -1143,7 +1152,10 @@ def compile_deck_pptx(blueprint: dict[str, Any], template: dict[str, Any], req_c
   editable_titles = bool((req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
   for idx, sdata in enumerate(slides_data):
     sl = prs.slides.add_slide(blank)
-    effs = resolve_slide_effects(sdata, blueprint, req_card)
+    arch = sdata.get("archetype", "three_pillars")
+    dark = (sdata.get("theme") or template.get("default_theme", "light")) == "dark"
+    base_effs = resolve_slide_effects(sdata, blueprint, req_card, template)
+    effs = choreograph_slide_effects(idx, total, arch, dark, base_effs)
     slide_edit = bool(sdata.get("editable_titles", editable_titles))
     _render_slide_into(sl, idx, total, sdata, template, asset_dir, is_wps, credits if idx == total - 1 else None, active_effects=effs, editable_titles=slide_edit)
 
@@ -1174,7 +1186,9 @@ def patch_single_slide_pptx(pptx_path: Path, blueprint: dict[str, Any], template
   asset_dir.mkdir(parents=True, exist_ok=True)
 
   sdata = slides_data[slide_num - 1]
-  effs = resolve_slide_effects(sdata, blueprint, req_card)
+  arch = sdata.get("archetype", "three_pillars")
+  dark = (sdata.get("theme") or template.get("default_theme", "light")) == "dark"
+  effs = choreograph_slide_effects(slide_num - 1, len(slides_data), arch, dark, resolve_slide_effects(sdata, blueprint, req_card, template))
   editable_titles = bool(sdata.get("editable_titles") or (req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
   _render_slide_into(sl, slide_num - 1, len(slides_data), sdata, template, asset_dir, is_wps, active_effects=effs, editable_titles=editable_titles)
   prs.save(str(out_pptx))
