@@ -260,12 +260,16 @@ def cmd_list_templates(args: argparse.Namespace) -> None:
   if args.gallery_out:
     gallery_path = render_engine.render_template_gallery(filtered or templates, Path(args.gallery_out))
 
-  res = {
-      "total_available": len(templates),
-      "matched_count": len(filtered),
-      "gallery_png": gallery_path,
-      "templates": filtered,
-  }
+  if getattr(args, "compact", False):
+    compact_tpls = [{"id": t["id"], "name": t["name"], "theme": t.get("default_theme", "light"), "family": t["family"]} for t in filtered[:5]]
+    res = {"total_available": len(templates), "matched_count": len(filtered), "gallery_png": gallery_path, "templates": compact_tpls}
+  else:
+    res = {
+        "total_available": len(templates),
+        "matched_count": len(filtered),
+        "gallery_png": gallery_path,
+        "templates": filtered,
+    }
   write_json(res, Path(args.output))
 
 
@@ -276,7 +280,6 @@ def cmd_list_effects(args: argparse.Namespace) -> None:
     clow = args.category.lower()
     filtered = [e for e in filtered if clow in e.get("category", "").lower() or clow in e.get("category_zh", "").lower()]
   if args.player and args.player.lower() == "wps":
-    # Prioritize effects whose fallback cleanly highlights native WPS equivalence or zero-loss behavior
     filtered = [e for e in filtered if ("全" in e.get("wps_fallback", "") or "原生" in e.get("wps_fallback", "") or "降级" in e.get("wps_fallback", "") or "兼容" in e.get("wps_fallback", ""))]
   if args.query:
     qlow = args.query.lower()
@@ -286,13 +289,23 @@ def cmd_list_effects(args: argparse.Namespace) -> None:
   if args.gallery_out:
     gallery_path = render_engine.render_effects_gallery(filtered or effects, Path(args.gallery_out))
 
-  res = {
-      "total_available": len(effects),
-      "matched_count": len(filtered),
-      "presets": render_engine.EFFECT_PACK_PRESETS,
-      "gallery_png": gallery_path,
-      "effects": filtered,
-  }
+  if getattr(args, "compact", False):
+    compact_effs = [{"id": e["id"], "name": e["name_zh"], "cat": e["category"]} for e in filtered[:10]]
+    res = {
+        "total_available": len(effects),
+        "matched_count": len(filtered),
+        "preset_packs": {k: len(v) for k, v in render_engine.EFFECT_PACK_PRESETS.items()},
+        "gallery_png": gallery_path,
+        "sample_effects": compact_effs,
+    }
+  else:
+    res = {
+        "total_available": len(effects),
+        "matched_count": len(filtered),
+        "presets": render_engine.EFFECT_PACK_PRESETS,
+        "gallery_png": gallery_path,
+        "effects": filtered,
+    }
   write_json(res, Path(args.output))
 
 
@@ -909,6 +922,7 @@ def main() -> None:
   p_tpl.add_argument("--theme", default="")
   p_tpl.add_argument("--query", default="")
   p_tpl.add_argument("--gallery-out", default="")
+  p_tpl.add_argument("--compact", action="store_true")
   p_tpl.add_argument("--output", required=True)
 
   p_eff = sub.add_parser("list-effects", help="Filter 42 YouTube/web showstopper effects")
@@ -916,6 +930,7 @@ def main() -> None:
   p_eff.add_argument("--player", default="")
   p_eff.add_argument("--query", default="")
   p_eff.add_argument("--gallery-out", default="")
+  p_eff.add_argument("--compact", action="store_true")
   p_eff.add_argument("--output", required=True)
 
   p_med = sub.add_parser("fetch-media", help="Fetch commercial-safe high-res photography")
