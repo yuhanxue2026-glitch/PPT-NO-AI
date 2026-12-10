@@ -1,0 +1,1254 @@
+# -*- coding: utf-8 -*-
+"""Deterministic visual asset renderer, 12-archetype PPTX compiler, and HTML exporter for PPT — No AI."""
+
+from __future__ import annotations
+
+import html as html_lib
+import io
+import json
+import math
+import os
+import random
+import re
+from pathlib import Path
+from typing import Any
+
+# Lazy-imported third-party packages so stdlib-only subcommands stay lightweight
+PIL_OK = False
+try:
+  from PIL import Image, ImageDraw, ImageFilter, ImageFont
+  PIL_OK = True
+except ImportError:
+  pass
+
+
+PX_TO_EMU = 6350  # 1920 * 6350 = 12,192,000 EMU (13.333 in wide)
+
+EFFECT_PACK_PRESETS: dict[str, list[str]] = {
+    "editorial-east": [
+        "20-brush-calligraphy-mask",
+        "05-fan-card-relay",
+        "13-moving-spotlight-veil",
+        "27-film-noir-grain",
+        "34-trigger-stage-deduction",
+        "38-progress-ribbon-sync",
+        "42-gif-luminous-finale",
+    ],
+    "cyber-tech": [
+        "22-neon-outline-glow",
+        "21-rgb-glitch-offset",
+        "41-hud-radar-scanline",
+        "25-frosted-glassmorphism",
+        "26-fluid-mesh-gradient",
+        "31-dark-light-toggle",
+        "38-progress-ribbon-sync",
+    ],
+    "cinematic": [
+        "29-cinematic-letterbox",
+        "26-fluid-mesh-gradient",
+        "04-multi-layer-parallax",
+        "13-moving-spotlight-veil",
+        "39-camera-shutter-iris",
+        "40-curtain-doors-split",
+        "42-gif-luminous-finale",
+    ],
+    "interactive-lab": [
+        "31-dark-light-toggle",
+        "32-accordion-expand-panel",
+        "34-trigger-stage-deduction",
+        "37-morph-number-counter",
+        "38-progress-ribbon-sync",
+    ],
+    "wps-safe": [
+        "20-brush-calligraphy-mask",
+        "25-frosted-glassmorphism",
+        "26-fluid-mesh-gradient",
+        "27-film-noir-grain",
+        "38-progress-ribbon-sync",
+        "40-curtain-doors-split",
+        "42-gif-luminous-finale",
+    ],
+}
+
+
+def resolve_slide_effects(sdata: dict[str, Any], blueprint: dict[str, Any], req_card: dict[str, Any] | None) -> set[str]:
+  """Merge deck/requirement effect_pack with slide-level effects."""
+  active: set[str] = set()
+  pack = sdata.get("effect_pack") or blueprint.get("effect_pack") or (req_card or {}).get("effect_pack")
+  if pack and pack in EFFECT_PACK_PRESETS:
+    active.update(EFFECT_PACK_PRESETS[pack])
+  for eff in (req_card or {}).get("selected_effects", []) or []:
+    active.add(str(eff))
+  for eff in blueprint.get("effects", []) or []:
+    active.add(str(eff))
+  for eff in sdata.get("effects", []) or []:
+    active.add(str(eff))
+  return active
+
+
+def px(v: float) -> int:
+  return int(round(v * PX_TO_EMU))
+
+
+def hex_to_tuple(hx: str) -> tuple[int, int, int]:
+  s = hx.strip().lstrip("#")
+  return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+
+
+def resolve_font_path(preferred_name: str = "") -> str | None:
+  """Locate a clean CJK/Latin font file cross-platform without hardcoded user paths."""
+  pref = preferred_name.lower()
+  search_dirs: list[Path] = []
+  if os.name == "nt":
+    win_dir = Path(os.environ.get("WINDIR", r"C:\Windows"))
+    search_dirs.append(win_dir / "Fonts")
+    local_app = os.environ.get("LOCALAPPDATA")
+    if local_app:
+      search_dirs.append(Path(local_app) / "Microsoft" / "Windows" / "Fonts")
+  elif os.uname().sysname == "Darwin":
+    search_dirs.extend([Path("/System/Library/Fonts"), Path("/Library/Fonts"), Path.home() / "Library/Fonts"])
+  else:
+    search_dirs.extend([Path("/usr/share/fonts"), Path.home() / ".local/share/fonts"])
+
+  # Bundled fonts folder if user adds TTF/OTF files to repo/fonts/
+  repo_fonts = Path(__file__).resolve().parent.parent / "fonts"
+  if repo_fonts.exists():
+    search_dirs.insert(0, repo_fonts)
+
+  candidates: list[tuple[int, str]] = []
+  want_serif = any(k in pref for k in ("serif", "song", "kai", "ming", "wenkai", "zhimang", "mashanzheng"))
+  font_priority = [
+      ("zhimang", 1 if "zhimang" in pref else 20),
+      ("mashanzheng", 1 if "mashanzheng" in pref else 22),
+      ("wenkai", 2 if "wenkai" in pref else 18),
+      ("smileysans", 2 if "smiley" in pref else 16),
+      ("notoserifsc-bold", 4 if want_serif else 12),
+      ("notoserifsc-semibold", 5 if want_serif else 12),
+      ("notoserifsc", 6 if want_serif else 14),
+      ("notosanssc-bold", 8),
+      ("notosanssc-regular", 9),
+      ("notosanssc", 10),
+      ("stsong", 15 if want_serif else 30),
+      ("simsun", 19 if want_serif else 32),
+      ("msyhbd", 24),
+      ("msyh", 25),
+      ("pingfang", 12),
+      ("hiragino", 16),
+      ("wqy-zenhei", 18),
+  ]
+
+  for sdir in search_dirs:
+    if not sdir.exists():
+      continue
+    try:
+      for root, _, files in os.walk(sdir):
+        for fn in files:
+          low = fn.lower()
+          if not low.endswith((".ttf", ".otf", ".ttc")):
+            continue
+          clean = low.replace(" ", "").replace("_", "")
+          score = 99
+          for key, sc in font_priority:
+            if key in clean:
+              score = min(score, sc)
+          if score < 99:
+            candidates.append((score, str(Path(root) / fn)))
+    except OSError:
+      continue
+
+  if not candidates:
+    return None
+  candidates.sort(key=lambda x: x[0])
+  return candidates[0][1]
+
+
+def _load_pil_font(size_px: int, style_hint: str = ""):
+  if not PIL_OK:
+    return None
+  fpath = resolve_font_path(style_hint)
+  if fpath:
+    try:
+      return ImageFont.truetype(fpath, size=size_px)
+    except OSError:
+      pass
+  return ImageFont.load_default()
+
+
+def _cover_crop(img: Any, tw: int, th: int) -> Any:
+  iw, ih = img.size
+  src_ar = iw / max(1, ih)
+  dst_ar = tw / max(1, th)
+  if src_ar > dst_ar:
+    nh = ih
+    nw = int(round(nh * dst_ar))
+    x0 = (iw - nw) // 2
+    y0 = 0
+  else:
+    nw = iw
+    nh = int(round(nw / dst_ar))
+    x0 = 0
+    y0 = (ih - nh) // 2
+  cropped = img.crop((x0, y0, x0 + nw, y0 + nh))
+  return cropped.resize((tw, th), Image.Resampling.LANCZOS)
+
+
+_GRAIN_TILE_CACHE: Any = None
+
+
+def _get_grain_tile():
+  """Build & cache a seamless 256x256 analog film grain RGBA tile in pure Pillow."""
+  global _GRAIN_TILE_CACHE
+  if _GRAIN_TILE_CACHE is not None or not PIL_OK:
+    return _GRAIN_TILE_CACHE
+  rng = random.Random(2026)
+  raw = bytearray(256 * 256 * 4)
+  for i in range(0, len(raw), 4):
+    v = rng.randint(-1, 2)
+    if v == 1:
+      raw[i : i + 4] = b"\xff\xff\xff\x0c"
+    elif v == 2:
+      raw[i : i + 4] = b"\x00\x00\x00\x0e"
+    else:
+      raw[i : i + 4] = b"\x00\x00\x00\x00"
+  _GRAIN_TILE_CACHE = Image.frombytes("RGBA", (256, 256), bytes(raw))
+  return _GRAIN_TILE_CACHE
+
+
+def render_bg_atmosphere(
+    image_path: str | None,
+    out_path: Path,
+    bg_hex: str,
+    is_dark: bool,
+    mesh_aura: bool = False,
+    film_grain: bool = False,
+    acc_hex: str = "",
+    sec_hex: str = "",
+) -> str:
+  """Render veiled 1920x1080 background JPEG with optional fluid mesh aura & film grain."""
+  if not PIL_OK:
+    return ""
+  w, h = 1920, 1080
+  r, g, b = hex_to_tuple(bg_hex)
+  base = Image.new("RGBA", (w, h), (r, g, b, 255))
+  if image_path and Path(image_path).exists():
+    try:
+      src = Image.open(image_path).convert("RGBA")
+      fitted = _cover_crop(src, w, h)
+      veil_alpha = 236 if is_dark else 228
+      veil = Image.new("RGBA", (w, h), (r, g, b, veil_alpha))
+      base = Image.alpha_composite(fitted, veil)
+    except OSError:
+      pass
+  if mesh_aura and acc_hex and sec_hex:
+    ar, ag, ab = hex_to_tuple(acc_hex)
+    sr, sg, sb = hex_to_tuple(sec_hex)
+    aura = Image.new("RGBA", (w // 2, h // 2), (0, 0, 0, 0))
+    ad = ImageDraw.Draw(aura)
+    al = 46 if is_dark else 30
+    ad.ellipse((-120, -100, 420, 380), fill=(ar, ag, ab, al))
+    ad.ellipse((560, 160, 1100, 620), fill=(sr, sg, sb, al))
+    ad.ellipse((200, 260, 640, 640), fill=(ar, ag, ab, al // 2))
+    aura = aura.filter(ImageFilter.GaussianBlur(radius=90)).resize((w, h), Image.Resampling.BILINEAR)
+    base = Image.alpha_composite(base, aura)
+  if film_grain:
+    tile = _get_grain_tile()
+    if tile is not None:
+      grain = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+      for gx in range(0, w, 256):
+        for gy in range(0, h, 256):
+          grain.paste(tile, (gx, gy))
+      base = Image.alpha_composite(base, grain)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  base.convert("RGB").save(out_path, "JPEG", quality=88)
+  return str(out_path)
+
+
+def render_art_title_png(text: str, out_path: Path, col_a: str, col_b: str, font_hint: str = "ZhiMangXing") -> str:
+  """Render crisp 2x gradient PNG title on an auto-sized canvas so long phrases never clip."""
+  if not PIL_OK or not text.strip():
+    return ""
+  font = _load_pil_font(112, font_hint)
+  probe = ImageDraw.Draw(Image.new("L", (64, 64), 0))
+  tb = probe.textbbox((0, 0), text, font=font)
+  tw, th = max(1, tb[2] - tb[0]), max(1, tb[3] - tb[1])
+  w, h = max(920, tw + 80), max(180, th + 60)
+
+  mask = Image.new("L", (w, h), 0)
+  mdraw = ImageDraw.Draw(mask)
+  mdraw.text((24 - tb[0], (h - th) // 2 - tb[1]), text, fill=255, font=font)
+
+  c1, c2 = hex_to_tuple(col_a), hex_to_tuple(col_b)
+  grad = Image.new("RGBA", (w, h))
+  gdraw = ImageDraw.Draw(grad)
+  for x in range(w):
+    t = x / max(1, w - 1)
+    cr = int(c1[0] + (c2[0] - c1[0]) * t)
+    cg = int(c1[1] + (c2[1] - c1[1]) * t)
+    cb = int(c1[2] + (c2[2] - c1[2]) * t)
+    gdraw.line([(x, 0), (x, h)], fill=(cr, cg, cb, 255))
+
+  img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  img.paste(grad, (0, 0), mask)
+  bbox = img.getbbox()
+  if bbox:
+    pad = 12
+    img = img.crop((max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(w, bbox[2] + pad), min(h, bbox[3] + pad)))
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  img.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_spotlight_veil(out_path: Path, bg_hex: str, ring_hex: str) -> str:
+  """Render soft feathered transparent circular spotlight hole inside dark veil."""
+  if not PIL_OK:
+    return ""
+  w, h = 1920, 1080
+  cx, cy, radius = w // 2, h // 2, 165
+  r, g, b = hex_to_tuple(bg_hex)
+
+  mask = Image.new("L", (w, h), 232)
+  mdraw = ImageDraw.Draw(mask)
+  mdraw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=0)
+  mask = mask.filter(ImageFilter.GaussianBlur(radius=24))
+
+  veil = Image.new("RGBA", (w, h), (r, g, b, 255))
+  veil.putalpha(mask)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  veil.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_dual_curve_chart(chart: dict[str, Any], out_path: Path, tpl: dict[str, Any], dark: bool) -> str:
+  """Render crisp 2x dark/light dual-series comparison trend curve PNG."""
+  if not PIL_OK:
+    return ""
+  w, h = 1600, 820
+  img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  draw = ImageDraw.Draw(img)
+
+  ink = hex_to_tuple(tpl["ink_dark"] if dark else tpl["ink_light"])
+  muted = hex_to_tuple(tpl["muted_dark"] if dark else tpl["muted_light"])
+  acc = hex_to_tuple(tpl["accent_dark"] if dark else tpl["accent"])
+  sec = hex_to_tuple(tpl["secondary_dark"] if dark else tpl["secondary"])
+  grid_col = (ink[0], ink[1], ink[2], 34)
+
+  f_k = _load_pil_font(28, tpl["font_body"])
+  f_t = _load_pil_font(42, tpl["font_serif"])
+  f_ax = _load_pil_font(26, "Consolas")
+  f_lbl = _load_pil_font(28, tpl["font_body"])
+
+  draw.text((10, 8), chart.get("kicker", ""), fill=acc + (255,), font=f_k)
+  draw.text((10, 48), chart.get("title", ""), fill=ink + (255,), font=f_t)
+
+  pL, pR, pT, pB = 100, 60, 145, 115
+  pw, ph = w - pL - pR, h - pT - pB
+
+  ser_a = [float(v) for v in chart.get("series_a", [10, 30, 60, 90])]
+  ser_b = [float(v) for v in chart.get("series_b", [30, 32, 34, 35])]
+  max_y = float(chart.get("max_y", max(max(ser_a, default=100), max(ser_b, default=100)) * 1.12)) or 100.0
+  x_labels = chart.get("x_labels", [str(i + 1) for i in range(len(ser_a))])
+
+  for k in range(5):
+    yy = pT + ph * (k / 4.0)
+    draw.line([(pL, yy), (w - pR, yy)], fill=grid_col, width=2)
+    val = int(round(max_y * (1.0 - k / 4.0)))
+    draw.text((8, yy - 14), str(val), fill=muted + (255,), font=f_ax)
+
+  n = max(2, len(ser_a))
+  pts_a = [(pL + pw * (i / (n - 1)), pT + ph - (ser_a[i] / max_y) * ph) for i in range(len(ser_a))]
+  pts_b = [(pL + pw * (i / (n - 1)), pT + ph - (ser_b[i] / max_y) * ph) for i in range(min(len(ser_b), len(ser_a)))]
+
+  for i, xl in enumerate(x_labels[:n]):
+    xx = pL + pw * (i / max(1, n - 1))
+    draw.text((xx - 28, pT + ph + 18), str(xl), fill=muted + (255,), font=f_ax)
+
+  # Subtle translucent area fill under primary series
+  if len(pts_a) >= 2:
+    poly = pts_a + [(pts_a[-1][0], pT + ph), (pts_a[0][0], pT + ph)]
+    fill_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(fill_layer).polygon(poly, fill=acc + (38,))
+    img = Image.alpha_composite(img, fill_layer)
+    draw = ImageDraw.Draw(img)
+
+  if len(pts_b) >= 2:
+    for i in range(len(pts_b) - 1):
+      x1, y1 = pts_b[i]
+      x2, y2 = pts_b[i + 1]
+      segs = 8
+      for s in range(0, segs, 2):
+        sx = x1 + (x2 - x1) * (s / segs)
+        sy = y1 + (y2 - y1) * (s / segs)
+        ex = x1 + (x2 - x1) * ((s + 1) / segs)
+        ey = y1 + (y2 - y1) * ((s + 1) / segs)
+        draw.line([(sx, sy), (ex, ey)], fill=muted + (210,), width=5)
+
+  if len(pts_a) >= 2:
+    draw.line(pts_a, fill=acc + (255,), width=8)
+    for px0, py0 in pts_a:
+      draw.ellipse((px0 - 7, py0 - 7, px0 + 7, py0 + 7), fill=acc + (255,))
+
+  ci = float(chart.get("cross_idx", len(pts_a) // 2))
+  i0 = min(len(pts_a) - 1, max(0, int(math.floor(ci))))
+  i1 = min(len(pts_a) - 1, i0 + 1)
+  fr = ci - i0
+  cx = pts_a[i0][0] + (pts_a[i1][0] - pts_a[i0][0]) * fr
+  cy = pts_a[i0][1] + (pts_a[i1][1] - pts_a[i0][1]) * fr
+  draw.ellipse((cx - 24, cy - 24, cx + 24, cy + 24), fill=sec + (72,), outline=sec + (235,), width=3)
+  draw.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=sec + (255,))
+  hl = chart.get("highlight_label", "")
+  if hl:
+    draw.text((min(cx + 30, w - 320), max(cy - 48, pT + 6)), f"● {hl}", fill=sec + (255,), font=f_lbl)
+
+  # Bottom legend
+  ly = h - 46
+  draw.rectangle((pL, ly + 10, pL + 42, ly + 18), fill=acc + (255,))
+  draw.text((pL + 54, ly), chart.get("series_a_name", "主序列"), fill=ink + (255,), font=f_lbl)
+  draw.line([(pL + 330, ly + 14), (pL + 372, ly + 14)], fill=muted + (255,), width=5)
+  draw.text((pL + 384, ly), chart.get("series_b_name", "对比基准"), fill=muted + (255,), font=f_lbl)
+
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  img.save(out_path, "PNG")
+  return str(out_path)
+
+
+def _patch_gif89a_loop(raw_bytes: bytes, delay_cs: int = 8) -> bytes:
+  """Strictly parse GIF89a block framing to inject NETSCAPE2.0 infinite loop without corrupting LZW streams."""
+  out = io.BytesIO()
+  hdr = bytearray(raw_bytes[:13])
+  hdr[4] = 0x39  # GIF89a
+  out.write(hdr)
+
+  packed = raw_bytes[10]
+  gct_size = 3 * (1 << ((packed & 0x07) + 1)) if (packed & 0x80) else 0
+  if gct_size:
+    out.write(raw_bytes[13 : 13 + gct_size])
+
+  out.write(bytes([0x21, 0xFF, 0x0B, 0x4E, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2E, 0x30, 0x03, 0x01, 0x00, 0x00, 0x00]))
+
+  i = 13 + gct_size
+  seen_gce = False
+  n = len(raw_bytes)
+  while i < n:
+    b = raw_bytes[i]
+    if b == 0x21:
+      label = raw_bytes[i + 1]
+      if label == 0xF9:
+        gce = bytes([0x21, 0xF9, 0x04, raw_bytes[i + 3], delay_cs & 0xFF, 0x00, raw_bytes[i + 6], 0x00])
+        out.write(gce)
+        i += 8
+        seen_gce = True
+      else:
+        st = i
+        i += 2
+        while i < n and raw_bytes[i] != 0:
+          i += 1 + raw_bytes[i]
+        i += 1
+        out.write(raw_bytes[st:i])
+    elif b == 0x2C:
+      if not seen_gce:
+        out.write(bytes([0x21, 0xF9, 0x04, 0x04, delay_cs & 0xFF, 0x00, 0x00, 0x00]))
+      seen_gce = False
+      st = i
+      ip = raw_bytes[i + 9]
+      i += 10
+      if ip & 0x80:
+        i += 3 * (1 << ((ip & 0x07) + 1))
+      i += 1
+      while i < n and raw_bytes[i] != 0:
+        i += 1 + raw_bytes[i]
+      i += 1
+      out.write(raw_bytes[st:i])
+    elif b == 0x3B:
+      out.write(b"\x3B")
+      break
+    else:
+      raise ValueError(f"Invalid GIF sentinel 0x{b:02X} at offset {i}")
+  return out.getvalue()
+
+
+def render_gif_ending(content: dict[str, Any], out_path: Path, tpl: dict[str, Any], image_path: str | None = None) -> str:
+  """Render a smooth 24-frame infinite-loop GIF89a ending slide."""
+  if not PIL_OK:
+    return ""
+  w, h, n_frames = 720, 405, 24
+  bg_c = hex_to_tuple(tpl["bg_dark"])
+  acc = hex_to_tuple(tpl["accent_dark"])
+  sec = hex_to_tuple(tpl["secondary_dark"])
+  ink = hex_to_tuple(tpl["ink_dark"])
+  muted = hex_to_tuple(tpl["muted_dark"])
+
+  base_photo = None
+  if image_path and Path(image_path).exists():
+    try:
+      base_photo = _cover_crop(Image.open(image_path).convert("RGBA"), int(w * 1.1), int(h * 1.1))
+    except OSError:
+      base_photo = None
+
+  f_eye = _load_pil_font(15, tpl["font_body"])
+  f_hero = _load_pil_font(78, tpl["font_title"])
+  f_sub = _load_pil_font(28, tpl["font_serif"])
+  f_foot = _load_pil_font(14, tpl["font_body"])
+
+  rng = random.Random(2026)
+  motes = [
+      (rng.uniform(0, w), rng.uniform(0, h), rng.uniform(1.2, 2.8), rng.uniform(0.6, 1.3), rng.uniform(0, 6.28), rng.random() > 0.45)
+      for _ in range(26)
+  ]
+
+  frames: list[Any] = []
+  for f in range(n_frames):
+    t = f / float(n_frames)
+    if base_photo is not None:
+      zoom = 1.0 + 0.04 * (0.5 - 0.5 * math.cos(t * math.pi * 2))
+      zw, zh = int(w * zoom), int(h * zoom)
+      ox = (base_photo.width - zw) // 2
+      oy = (base_photo.height - zh) // 2
+      bg_crop = base_photo.crop((ox, oy, ox + zw, oy + zh)).resize((w, h), Image.Resampling.BILINEAR)
+      veil = Image.new("RGBA", (w, h), (bg_c[0], bg_c[1], bg_c[2], 212))
+      frame = Image.alpha_composite(bg_crop, veil)
+    else:
+      frame = Image.new("RGBA", (w, h), bg_c + (255,))
+
+    draw = ImageDraw.Draw(frame)
+    for mx, my0, mr, mspd, mph, is_gold in motes:
+      yy = (my0 - t * h * 0.4 * mspd) % h
+      xx = mx + math.sin(t * 6.283 + mph) * 9
+      al = int(80 + 125 * (0.5 + 0.5 * math.sin(t * 6.283 + mph)))
+      mc = (sec if is_gold else acc) + (al,)
+      draw.ellipse((xx - mr, yy - mr, xx + mr, yy + mr), fill=mc)
+
+    # Sweeping curve + moving beacon
+    pts = []
+    for k in range(25):
+      u = k / 24.0
+      cx = 56 + u * (w - 112)
+      cy = 330 - (u ** 1.8) * 100 + math.sin(u * 6.28 - t * 6.28) * 4
+      pts.append((cx, cy))
+    draw.line(pts, fill=acc + (215,), width=3)
+    bp = pts[int(t * 24) % 25]
+    draw.ellipse((bp[0] - 10, bp[1] - 10, bp[0] + 10, bp[1] + 10), fill=sec + (95,))
+    draw.ellipse((bp[0] - 4, bp[1] - 4, bp[0] + 4, bp[1] + 4), fill=(255, 245, 220, 255))
+
+    draw.text((w // 2, 86), content.get("eyebrow", ""), fill=acc + (235,), font=f_eye, anchor="mm")
+    draw.text((w // 2 + 2, 166), content.get("hero_title", ""), fill=(0, 0, 0, 150), font=f_hero, anchor="mm")
+    draw.text((w // 2, 164), content.get("hero_title", ""), fill=sec + (255,), font=f_hero, anchor="mm")
+    draw.text((w // 2, 236), content.get("subtitle", ""), fill=ink + (245,), font=f_sub, anchor="mm")
+    draw.text((w // 2, 366), content.get("footer_line", ""), fill=muted + (210,), font=f_foot, anchor="mm")
+    frames.append(frame.convert("P", palette=Image.Palette.ADAPTIVE, colors=128))
+
+  buf = io.BytesIO()
+  frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:], loop=0, duration=80, optimize=False)
+  fixed = _patch_gif89a_loop(buf.getvalue(), delay_cs=8)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_bytes(fixed)
+  return str(out_path)
+
+
+def render_template_gallery(templates: list[dict[str, Any]], out_path: Path) -> str:
+  """Render compact contact sheet showing all 40 parameterized palettes."""
+  if not PIL_OK:
+    return ""
+  cols = 5
+  rows = math.ceil(len(templates) / cols)
+  cw, ch, pad = 260, 108, 12
+  w = cols * cw + (cols + 1) * pad
+  h = 68 + rows * ch + (rows + 1) * pad
+  img = Image.new("RGB", (w, h), (18, 22, 20))
+  draw = ImageDraw.Draw(img)
+  f_hdr = _load_pil_font(22, "Noto Sans SC")
+  f_id = _load_pil_font(13, "Consolas")
+  f_nm = _load_pil_font(15, "Noto Sans SC")
+  draw.text((pad, 20), f"PPT — No AI · {len(templates)} Parameterized Templates Gallery (OFL Commercial-Safe)", fill=(241, 245, 243), font=f_hdr)
+
+  for idx, t in enumerate(templates):
+    c = idx % cols
+    r = idx // cols
+    x = pad + c * (cw + pad)
+    y = 68 + pad + r * (ch + pad)
+    is_d = t.get("default_theme") == "dark"
+    bg = hex_to_tuple(t["bg_dark"] if is_d else t["bg_light"])
+    ink = hex_to_tuple(t["ink_dark"] if is_d else t["ink_light"])
+    acc = hex_to_tuple(t["accent_dark"] if is_d else t["accent"])
+    sec = hex_to_tuple(t["secondary_dark"] if is_d else t["secondary"])
+    draw.rectangle((x, y, x + cw, y + ch), fill=bg, outline=(90, 96, 94), width=1)
+    draw.rectangle((x, y, x + cw, y + 6), fill=acc)
+    draw.text((x + 12, y + 16), t["id"], fill=acc, font=f_id)
+    draw.text((x + 12, y + 40), t["name"][:14], fill=ink, font=f_nm)
+    # 4 swatch chips
+    for si, sw in enumerate([bg, ink, acc, sec]):
+      sx = x + 12 + si * 28
+      draw.rectangle((sx, y + 74, sx + 22, y + 92), fill=sw, outline=(120, 120, 120))
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  img.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_effects_gallery(effects: list[dict[str, Any]], out_path: Path) -> str:
+  """Render 6x7 showcase contact sheet for the 42 curated YouTube/web PowerPoint effects."""
+  if not PIL_OK:
+    return ""
+  cols = 6
+  rows = math.ceil(len(effects) / cols)
+  cw, ch, pad = 276, 118, 12
+  w = cols * cw + (cols + 1) * pad
+  h = 74 + rows * ch + (rows + 1) * pad
+  img = Image.new("RGB", (w, h), (13, 17, 23))
+  draw = ImageDraw.Draw(img)
+  f_hdr = _load_pil_font(22, "Noto Sans SC")
+  f_id = _load_pil_font(12, "Consolas")
+  f_nm = _load_pil_font(15, "Noto Sans SC")
+  f_sub = _load_pil_font(11.5, "Noto Sans SC")
+  draw.text((pad, 22), f"PPT — No AI · {len(effects)} High-Craft Effects Gallery (Office Morph + WPS Fallback)", fill=(240, 246, 252), font=f_hdr)
+
+  for idx, e in enumerate(effects):
+    col_i = idx % cols
+    row_i = idx // cols
+    x = pad + col_i * (cw + pad)
+    y = 74 + pad + row_i * (ch + pad)
+    acc = hex_to_tuple(e.get("accent", "#38BDF8"))
+    draw.rectangle((x, y, x + cw, y + ch), fill=(22, 27, 34), outline=(48, 54, 61), width=1)
+    draw.rectangle((x, y, x + 5, y + ch), fill=acc)
+    # Miniature category visual emblem on top-right
+    cat = e.get("category", "")
+    mx, my = x + cw - 34, y + 24
+    if cat == "morph-motion":
+      draw.ellipse((mx - 10, my - 6, mx + 2, my + 6), outline=acc, width=2)
+      draw.ellipse((mx + 2, my - 6, mx + 14, my + 6), fill=acc)
+    elif cat == "depth-3d":
+      draw.polygon([(mx, my - 10), (mx + 12, my - 4), (mx + 12, my + 8), (mx, my + 12), (mx - 12, my + 8), (mx - 12, my - 4)], outline=acc)
+    elif cat == "mask-optical":
+      draw.rectangle((mx - 11, my - 8, mx + 11, my + 8), outline=(90, 98, 108), width=1)
+      draw.ellipse((mx - 6, my - 6, mx + 6, my + 6), fill=acc)
+    elif cat == "kinetic-type":
+      draw.text((mx - 8, my - 10), "Aa", fill=acc, font=f_id)
+    elif cat == "ui-material":
+      draw.rounded_rectangle((mx - 12, my - 8, mx + 12, my + 8), radius=4, fill=(acc[0], acc[1], acc[2]), outline=(220, 230, 240))
+    elif cat == "interactive-trigger":
+      draw.rounded_rectangle((mx - 13, my - 7, mx + 13, my + 7), radius=7, outline=acc, width=2)
+      draw.ellipse((mx + 1, my - 4, mx + 9, my + 4), fill=acc)
+    else:
+      draw.line([(mx - 11, my + 6), (mx - 3, my - 2), (mx + 4, my + 2), (mx + 12, my - 8)], fill=acc, width=2)
+
+    draw.text((x + 14, y + 14), f"#{int(e.get('num', idx + 1)):02d}  {e.get('id', '')[:22]}", fill=acc, font=f_id)
+    draw.text((x + 14, y + 38), str(e.get("name_zh", ""))[:13], fill=(240, 246, 252), font=f_nm)
+    draw.text((x + 14, y + 66), str(e.get("name_en", ""))[:28], fill=(139, 148, 158), font=f_id)
+    draw.text((x + 14, y + 90), f"{e.get('category_zh', '')[:10]} · ★{e.get('wow_score', 5)}", fill=(177, 186, 196), font=f_sub)
+
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  img.save(out_path, "PNG")
+  return str(out_path)
+
+
+# ==========================================================
+# Deterministic 12-Archetype PowerPoint Slide Compiler
+# ==========================================================
+def _render_slide_into(
+    sl,
+    idx: int,
+    total: int,
+    sdata: dict[str, Any],
+    template: dict[str, Any],
+    asset_dir: Path,
+    is_wps: bool,
+    credits: list[str] | None = None,
+    active_effects: set[str] | None = None,
+    editable_titles: bool = False,
+) -> None:
+  """Compile one blueprint slide dict deterministically into a python-pptx slide object."""
+  from pptx.dml.color import RGBColor
+  from pptx.enum.shapes import MSO_SHAPE
+  from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+  from pptx.oxml import parse_xml
+  from pptx.oxml.ns import nsdecls
+  from pptx.util import Pt
+
+  pg = idx + 1
+  credits = credits or []
+  effs = active_effects or set()
+
+  def rgb(hx: str) -> RGBColor:
+    return RGBColor(*hex_to_tuple(hx))
+
+  def _clear_transitions(slide_obj):
+    for tag in (
+        "{http://schemas.openxmlformats.org/presentationml/2006/main}transition",
+        "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent",
+    ):
+      for old in list(slide_obj._element.findall(tag)):
+        slide_obj._element.remove(old)
+
+  def _place_transition(slide_obj, node):
+    clr = slide_obj._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}clrMapOvr")
+    if clr is not None:
+      clr.addnext(node)
+    else:
+      slide_obj._element.append(node)
+
+  def set_std_transition(slide_obj, xml_str: str):
+    _clear_transitions(slide_obj)
+    _place_transition(slide_obj, parse_xml(xml_str))
+
+  def set_morph(slide_obj, dur_ms=800):
+    _clear_transitions(slide_obj)
+    if is_wps:
+      _place_transition(slide_obj, parse_xml('<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:fade/></p:transition>'))
+      return
+    xml = (
+        f'<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+        f'  <mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159">'
+        f'    <p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" spd="med" p14:dur="{dur_ms}"><p159:morph option="byObject"/></p:transition>'
+        f'  </mc:Choice>'
+        f'  <mc:Fallback><p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:fade/></p:transition></mc:Fallback>'
+        f'</mc:AlternateContent>'
+    )
+    _place_transition(slide_obj, parse_xml(xml))
+
+  def set_fade(slide_obj):
+    set_std_transition(slide_obj, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:fade/></p:transition>')
+
+  def add_rect(slide_obj, x, y, w, h, fill=None, alpha=100, border=None, border_pt=1.2, rounded=False, name=None):
+    shp = slide_obj.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE, px(x), px(y), px(w), px(h))
+    if rounded:
+      shp.adjustments[0] = 0.45 if h <= 64 else 0.06
+    if fill is not None:
+      shp.fill.solid()
+      shp.fill.fore_color.rgb = fill
+      if alpha < 100:
+        srgb = shp._element.spPr.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}srgbClr")
+        if srgb is not None:
+          srgb.append(parse_xml(f'<a:alpha {nsdecls("a")} val="{int(alpha * 1000)}"/>'))
+    else:
+      shp.fill.background()
+    if border is not None:
+      shp.line.color.rgb = border
+      shp.line.width = Pt(border_pt)
+    else:
+      shp.line.fill.background()
+    if name:
+      shp.name = name
+    return shp
+
+  def add_tb(slide_obj, x, y, w, h, text, pt=15, col=None, font=None, bold=False, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.TOP, ls=1.38, name=None):
+    tb = slide_obj.shapes.add_textbox(px(x), px(y), px(w), px(h))
+    if name:
+      tb.name = name
+    tf = tb.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = valign
+    tf.margin_left = px(4); tf.margin_right = px(4); tf.margin_top = px(2); tf.margin_bottom = px(2)
+    fname = font or template["font_body"]
+    lines = str(text).split("\n")
+    for li, ln in enumerate(lines):
+      p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
+      p.alignment = align
+      p.line_spacing = ls
+      r = p.add_run()
+      r.text = ln
+      r.font.name = fname
+      r.font.size = Pt(pt)
+      r.font.bold = bold
+      r.font.color.rgb = col or rgb(template["ink_light"])
+      # Lock East-Asian (<a:ea>) and Complex-Script (<a:cs>) typefaces explicitly so
+      # cross-platform editing or system switches never garble or reset Chinese fonts
+      rPr = r._r.get_or_add_rPr()
+      rPr.set("lang", "zh-CN")
+      rPr.set("altLang", "en-US")
+      latin_el = rPr.find("{http://schemas.openxmlformats.org/drawingml/2006/main}latin")
+      ea_el = parse_xml(f'<a:ea {nsdecls("a")} typeface="{html_lib.escape(fname)}"/>')
+      cs_el = parse_xml(f'<a:cs {nsdecls("a")} typeface="{html_lib.escape(fname)}"/>')
+      if latin_el is not None:
+        latin_el.addnext(cs_el)
+        latin_el.addnext(ea_el)
+      else:
+        rPr.append(ea_el)
+        rPr.append(cs_el)
+    return tb
+
+  def colors_for(is_d: bool) -> dict[str, Any]:
+    return {
+        "bg": rgb(template["bg_dark"] if is_d else template["bg_light"]),
+        "bg_hx": template["bg_dark"] if is_d else template["bg_light"],
+        "surf": rgb(template["surface_dark"] if is_d else template["surface_light"]),
+        "ink": rgb(template["ink_dark"] if is_d else template["ink_light"]),
+        "ink_hx": template["ink_dark"] if is_d else template["ink_light"],
+        "muted": rgb(template["muted_dark"] if is_d else template["muted_light"]),
+        "acc": rgb(template["accent_dark"] if is_d else template["accent"]),
+        "acc_hx": template["accent_dark"] if is_d else template["accent"],
+        "sec": rgb(template["secondary_dark"] if is_d else template["secondary"]),
+        "sec_hx": template["secondary_dark"] if is_d else template["secondary"],
+        "line": RGBColor(0x2B, 0x3A, 0x35) if is_d else RGBColor(0xD2, 0xDA, 0xD6),
+    }
+
+  def render_chrome(slide_obj, c: dict[str, Any], sec_txt: str, foot: str, bg_img: str | None, is_d: bool, draw_bg: bool = True):
+    if draw_bg:
+      bg_out = asset_dir / f"bg_{pg:02d}_{'d' if is_d else 'l'}.jpg"
+      made_bg = render_bg_atmosphere(
+          bg_img,
+          bg_out,
+          c["bg_hx"],
+          is_d,
+          mesh_aura=("26-fluid-mesh-gradient" in effs),
+          film_grain=("27-film-noir-grain" in effs),
+          acc_hex=c["acc_hx"],
+          sec_hex=c["sec_hx"],
+      )
+      if made_bg and Path(made_bg).exists():
+        slide_obj.shapes.add_picture(made_bg, px(0), px(0), px(1920), px(1080))
+      else:
+        add_rect(slide_obj, 0, 0, 1920, 1080, fill=c["bg"])
+    else:
+      # Mask only top/bottom header & footer strips so full-bleed spotlight veils stay crisp inside 80..996
+      add_rect(slide_obj, 0, 0, 1920, 80, fill=c["bg"])
+      add_rect(slide_obj, 0, 996, 1920, 84, fill=c["bg"])
+    dot = slide_obj.shapes.add_shape(MSO_SHAPE.OVAL, px(80), px(35), px(12), px(12))
+    dot.fill.solid(); dot.fill.fore_color.rgb = c["acc"]; dot.line.fill.background()
+    add_tb(slide_obj, 104, 18, 1340, 48, sec_txt, pt=12, col=c["muted"], valign=MSO_ANCHOR.MIDDLE)
+    if "31-dark-light-toggle" in effs:
+      add_rect(slide_obj, 1554, 29, 78, 26, fill=c["surf"], border=c["line"], border_pt=1.0, rounded=True, name="!!theme_toggle_track")
+      knob = slide_obj.shapes.add_shape(MSO_SHAPE.OVAL, px(1599 if is_d else 1561), px(33), px(18), px(18))
+      knob.fill.solid(); knob.fill.fore_color.rgb = c["acc"]; knob.line.fill.background(); knob.name = "!!theme_toggle_knob"
+    add_tb(slide_obj, 1660, 18, 180, 48, f"{pg:02d} / {total:02d}", pt=12, col=c["muted"], font=template["font_mono"], bold=True, align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE)
+    add_rect(slide_obj, 80, 78, 1760, 1.5, fill=c["line"])
+    ribbon_w = max(120, int(1760 * (pg / max(1, total)))) if "38-progress-ribbon-sync" in effs else 260
+    add_rect(slide_obj, 80, 77, ribbon_w, 3, fill=c["acc"], name="!!progress_ribbon")
+    add_rect(slide_obj, 80, 996, 1760, 1.5, fill=c["line"])
+    add_tb(slide_obj, 80, 1006, 1760, 62, foot, pt=10.5, col=c["muted"], valign=MSO_ANCHOR.MIDDLE)
+
+  def add_art_header(slide_obj, title_text: str, x: float, y: float, w: float, h: float, c: dict[str, Any]):
+    if editable_titles:
+      add_tb(slide_obj, x, y - 4, max(w, 600), max(h + 24, 138), title_text, pt=38, col=c["ink"], font=template["font_serif"], bold=True, valign=MSO_ANCHOR.MIDDLE)
+      return
+    png = render_art_title_png(title_text, asset_dir / f"art_{pg:02d}.png", c["ink_hx"], c["sec_hx"], template["font_title"])
+    if png and Path(png).exists():
+      im = Image.open(png)
+      aspect = im.width / max(1, im.height)
+      target_w = min(w, h * aspect)
+      target_h = target_w / aspect
+      pic = slide_obj.shapes.add_picture(png, px(x), px(y), px(target_w), px(target_h))
+      cnv = pic._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
+      if cnv is not None:
+        cnv.set("descr", title_text)
+    else:
+      add_tb(slide_obj, x, y, w, h, title_text, pt=36, col=c["ink"], font=template["font_serif"], bold=True)
+
+  def add_pic_or_placeholder(slide_obj, path: str | None, x: float, y: float, w: float, h: float, c: dict[str, Any], label: str = "", rot: float = 0.0, name: str | None = None):
+    if path and Path(path).exists():
+      p = slide_obj.shapes.add_picture(path, px(x), px(y), px(w), px(h))
+      if rot:
+        p.rotation = rot
+      if name:
+        p.name = name
+      return p
+    box = add_rect(slide_obj, x, y, w, h, fill=c["surf"], border=c["acc"], border_pt=1.5, name=name)
+    if rot:
+      box.rotation = rot
+    if label:
+      pad = 8 if w < 240 else 20
+      lbl_pt = 11.0 if w < 240 else 16.0
+      lbl_h = max(72, h - 16)
+      lbl_tb = add_tb(slide_obj, x + pad, y + (h - lbl_h) / 2, w - pad * 2, lbl_h, label, pt=lbl_pt, col=c["muted"], font=template["font_serif"], bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+      if rot:
+        lbl_tb.rotation = rot
+    return box
+
+  arch = sdata.get("archetype", "three_pillars")
+  dark = (sdata.get("theme") or template.get("default_theme", "light")) == "dark"
+  c = colors_for(dark)
+  ct = sdata.get("content", {})
+
+  speaker = sdata.get("speaker", "")
+  notes = sdata.get("notes", "")
+  if speaker or notes:
+    sl.notes_slide.notes_text_frame.text = f"【主讲：{speaker or '汇报人'}】\n{notes}"
+
+  if arch == "cover_cutout":
+    set_fade(sl)
+    render_chrome(sl, c, sdata.get("section", "序章"), sdata.get("footnote", ""), ct.get("image_path"), dark)
+    seal = ct.get("seal_text", "")
+    if seal:
+      add_rect(sl, 1716, 136, 74, 212, fill=None, border=c["acc"], border_pt=2.5)
+      add_tb(sl, 1718, 144, 70, 196, "\n".join(list(seal[:4])), pt=16, col=c["acc"], font=template["font_serif"], bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.08)
+    hero_png = "" if editable_titles else render_art_title_png(ct.get("hero_title", "主题汇报"), asset_dir / f"hero_{pg:02d}.png", c["ink_hx"], c["sec_hx"], template["font_title"])
+    if hero_png and Path(hero_png).exists():
+      im = Image.open(hero_png)
+      ar = im.width / max(1, im.height)
+      th = min(330.0, 1440.0 / ar)
+      tw = th * ar
+      hpic = sl.shapes.add_picture(hero_png, px((1920 - tw) / 2), px(250 + (330 - th) / 2), px(tw), px(th))
+      hcnv = hpic._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
+      if hcnv is not None:
+        hcnv.set("descr", ct.get("hero_title", ""))
+    else:
+      add_tb(sl, 160, 250, 1600, 340, ct.get("hero_title", ""), pt=72, col=c["ink"], font=template["font_serif"], bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+    add_tb(sl, 180, 682, 1560, 60, ct.get("eyebrow", ""), pt=14.5, col=c["acc"], bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+    add_tb(sl, 120, 748, 1680, 114, ct.get("subtitle", ""), pt=30, col=c["ink"], font=template["font_serif"], bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+    add_tb(sl, 200, 864, 1520, 66, ct.get("tagline", ""), pt=13.5, col=c["muted"], align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+
+  elif arch == "scroll_timeline":
+    set_fade(sl)
+    render_chrome(sl, c, sdata.get("section", ""), sdata.get("footnote", ""), ct.get("image_path"), dark)
+    add_art_header(sl, ct.get("art_title", ""), 88, 98, 400, 116, c)
+    add_tb(sl, 514, 108, 1260, 56, ct.get("eyebrow", ""), pt=13, col=c["acc"], bold=True)
+    add_tb(sl, 514, 158, 1280, 64, ct.get("subtitle", ""), pt=17, col=c["muted"])
+    add_rect(sl, 130, 266, 1660, 636, fill=c["surf"], border=c["acc"], border_pt=2.5)
+    add_rect(sl, 92, 240, 38, 688, fill=c["ink"], rounded=True)
+    add_rect(sl, 1790, 240, 38, 688, fill=c["ink"], rounded=True)
+    for k, it in enumerate(ct.get("items", [])[:3]):
+      cx = 188 + k * 526
+      if k > 0:
+        add_rect(sl, cx - 30, 326, 1.5, 516, fill=c["line"])
+      add_tb(sl, cx, 314, 468, 58, it.get("period", ""), pt=15, col=c["acc"], font=template["font_mono"], bold=True)
+      add_tb(sl, cx, 374, 468, 152, it.get("heading", ""), pt=20, col=c["ink"], font=template["font_serif"], bold=True, ls=1.32)
+      add_rect(sl, cx, 534, 76, 4, fill=c["sec"])
+      add_tb(sl, cx, 558, 468, 320, it.get("body", ""), pt=14.5, col=c["muted"], ls=1.58)
+
+  elif arch == "split_compare":
+    set_fade(sl)
+    render_chrome(sl, c, sdata.get("section", ""), sdata.get("footnote", ""), None, dark)
+    add_tb(sl, 96, 108, 720, 56, ct.get("eyebrow", ""), pt=13, col=c["acc"], bold=True)
+    add_art_header(sl, ct.get("art_title", ""), 80, 154, 410, 118, c)
+    add_tb(sl, 96, 282, 720, 186, ct.get("heading", ""), pt=25, col=c["ink"], font=template["font_serif"], bold=True, ls=1.32)
+    add_tb(sl, 96, 474, 704, 170, ct.get("lead", ""), pt=15, col=c["muted"], ls=1.60)
+    add_rect(sl, 96, 650, 696, 2, fill=c["line"])
+    for k, kpi in enumerate(ct.get("kpis", [])[:2]):
+      kx = 96 + k * 376
+      add_tb(sl, kx, 666, 360, 128, f"{kpi.get('value', '')} {kpi.get('unit', '')}", pt=36, col=c["ink"], bold=True, valign=MSO_ANCHOR.MIDDLE)
+      add_tb(sl, kx, 800, 360, 92, kpi.get("label", ""), pt=13.5, col=c["muted"], ls=1.45)
+    add_pic_or_placeholder(sl, ct.get("image_after") or ct.get("image_path"), 846, 126, 1010, 780, c, ct.get("caption_after", "实拍对比视觉区"))
+    if ct.get("caption_before"):
+      add_rect(sl, 908, 842, 326, 50, fill=c["ink"], alpha=86, rounded=True)
+      add_tb(sl, 908, 844, 326, 46, ct["caption_before"], pt=12, col=c["bg"], align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+    if ct.get("caption_after"):
+      add_rect(sl, 1366, 842, 434, 50, fill=c["acc"], alpha=92, rounded=True)
+      add_tb(sl, 1366, 844, 434, 46, ct["caption_after"], pt=12, col=c["bg"], align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+
+  elif arch == "spotlight_steps":
+    set_morph(sl, 760)
+    c_dark = colors_for(True)
+    add_rect(sl, 0, 0, 1920, 1080, fill=c_dark["bg"])
+    add_pic_or_placeholder(sl, ct.get("image_path"), 0, 80, 1920, 916, c_dark, "全景实拍底图")
+    coords = [(165, 462, 480, 246), (716, 310, 596, 256), (1148, 636, 616, 240)]
+    centers = [(405, 585), (1014, 438), (1456, 756)]
+    for ci, card in enumerate(ct.get("cards", [])[:3]):
+      cx0, cy0, cw0, ch0 = coords[ci]
+      add_rect(sl, cx0, cy0, cw0, ch0, fill=c_dark["bg"], alpha=86, border=c_dark["line"], border_pt=1.0)
+      add_rect(sl, cx0, cy0, 6, ch0, fill=(c_dark["sec"] if ci == 1 else c_dark["acc"]))
+      add_tb(sl, cx0 + 28, cy0 + 16, cw0 - 52, 50, card.get("tag", ""), pt=12, col=c_dark["acc"], bold=True)
+      add_tb(sl, cx0 + 28, cy0 + 60, cw0 - 52, 60, card.get("title", ""), pt=18, col=c_dark["ink"], font=template["font_serif"], bold=True)
+      add_tb(sl, cx0 + 28, cy0 + 122, cw0 - 52, ch0 - 134, card.get("body", ""), pt=13.5, col=c_dark["muted"], ls=1.48)
+    fidx = int(ct.get("focus_index", 0))
+    if not ct.get("spotlight_full", False) and 0 <= fidx < 3:
+      veil = render_spotlight_veil(asset_dir / "spot_veil.png", c_dark["bg_hx"], c_dark["acc_hx"])
+      scx, scy = centers[fidx]
+      if veil and Path(veil).exists():
+        vp = sl.shapes.add_picture(veil, px(scx - 1920), px(scy - 1080), px(3840), px(2160))
+        vp.name = "!!spot_veil"
+      ring = sl.shapes.add_shape(MSO_SHAPE.OVAL, px(scx - 325), px(scy - 325), px(650), px(650))
+      ring.fill.background(); ring.line.color.rgb = c_dark["acc"]; ring.line.width = Pt(3.0); ring.name = "!!spot_ring"
+    render_chrome(sl, c_dark, sdata.get("section", ""), sdata.get("footnote", ""), None, True, draw_bg=False)
+    add_tb(sl, 88, 96, 1280, 56, ct.get("eyebrow", ""), pt=12.5, col=c_dark["acc"], bold=True)
+    add_art_header(sl, ct.get("art_title", ""), 72, 140, 390, 112, c_dark)
+
+  elif arch == "wave_bridge":
+    set_morph(sl, 820)
+    render_chrome(sl, c, sdata.get("section", ""), sdata.get("footnote", ""), ct.get("image_path"), dark)
+    add_rect(sl, 1080, 80, 840, 916, fill=colors_for(not dark)["bg"], name="!!wave_bridge")
+    cd = colors_for(not dark)
+    add_tb(sl, 1140, 310, 680, 56, ct.get("right_eyebrow", ""), pt=13.5, col=cd["acc"], bold=True, align=PP_ALIGN.RIGHT)
+    add_tb(sl, 1120, 368, 700, 146, ct.get("right_title", ""), pt=42, col=cd["ink"], font=template["font_serif"], bold=True, align=PP_ALIGN.RIGHT)
+    add_tb(sl, 1140, 520, 680, 144, ct.get("right_body", ""), pt=15.5, col=cd["muted"], align=PP_ALIGN.RIGHT, ls=1.55)
+    add_tb(sl, 96, 134, 760, 56, ct.get("left_eyebrow", ""), pt=13.5, col=c["acc"], bold=True)
+    add_art_header(sl, ct.get("art_title", ""), 80, 182, 410, 118, c)
+    add_tb(sl, 96, 330, 900, 176, ct.get("left_heading", ""), pt=23, col=c["ink"], font=template["font_serif"], bold=True, ls=1.38)
+    add_tb(sl, 96, 518, 750, 232, ct.get("left_body", ""), pt=16, col=c["muted"], ls=1.65)
+    add_rect(sl, 96, 760, 160, 4, fill=c["sec"])
+
+  elif arch == "fan_overview":
+    set_morph(sl, 820)
+    render_chrome(sl, c, sdata.get("section", ""), sdata.get("footnote", ""), ct.get("image_path"), dark)
+    add_tb(sl, 96, 102, 1400, 56, ct.get("eyebrow", ""), pt=13.5, col=c["acc"], bold=True)
+    add_art_header(sl, ct.get("art_title", ""), 76, 152, 1480, 120, c)
+    add_tb(sl, 96, 286, 1280, 132, ct.get("lead", ""), pt=15, col=c["muted"], ls=1.52)
+    slots = [(320, 496, 405, 348, -20.0), (618, 450, 405, 348, -7.0), (916, 450, 405, 348, 7.0), (1214, 496, 405, 348, 20.0)]
+    for fi, fan in enumerate(ct.get("fans", [])[:4]):
+      fx, fy, fw, fh, frot = slots[fi]
+      add_pic_or_placeholder(sl, fan.get("image_path"), fx, fy, fw, fh, c, fan.get("label", ""), rot=frot, name=f"!!fan{fi+1}")
+
+  elif arch == "fan_chart_relay":
+    set_morph(sl, 820)
+    render_chrome(sl, c, sdata.get("section", ""), sdata.get("footnote", ""), None, dark)
+    add_tb(sl, 88, 92, 1300, 54, ct.get("eyebrow", ""), pt=13, col=c["acc"], bold=True)
+    add_tb(sl, 88, 138, 1740, 112, ct.get("title", ""), pt=28, col=c["ink"], font=template["font_serif"], bold=True)
+    chart_png = render_dual_curve_chart(ct.get("chart", {}), asset_dir / f"chart_{pg:02d}.png", template, dark)
+    add_pic_or_placeholder(sl, chart_png, 88, 256, 960, 472, c, "趋势对比图表")
+    active_i = int(ct.get("active_fan_index", 0))
+    fans = ct.get("fans", [])
+    tucks = [(96, 796, 204, 150, -16.0), (260, 808, 204, 150, -5.0), (424, 820, 204, 150, 6.0)]
+    ti = 0
+    for fi, fan in enumerate(fans[:4]):
+      if fi != active_i and ti < 3:
+        tx, ty, tw, th, tr = tucks[ti]
+        add_pic_or_placeholder(sl, fan.get("image_path"), tx, ty, tw, th, c, fan.get("label", ""), rot=tr, name=f"!!fan{fi+1}")
+        ti += 1
+    if 0 <= active_i < len(fans):
+      add_pic_or_placeholder(sl, fans[active_i].get("image_path"), 1176, 224, 576, 496, c, fans[active_i].get("label", ""), rot=0.0, name=f"!!fan{active_i+1}")
+    add_rect(sl, 1106, 742, 718, 214, fill=c["surf"], alpha=90, border=c["line"], border_pt=1.2)
+    add_rect(sl, 1106, 742, 6, 214, fill=c["acc"])
+    add_tb(sl, 1140, 756, 658, 186, ct.get("takeaway", ""), pt=14, col=c["muted"], ls=1.58, valign=MSO_ANCHOR.MIDDLE)
+
+  elif arch == "polaroid_stack":
+    set_fade(sl)
+    render_chrome(sl, c, sdata.get("section", ""), sdata.get("footnote", ""), None, dark)
+    add_art_header(sl, ct.get("art_title", ""), 84, 96, 450, 116, c)
+    add_tb(sl, 560, 106, 1200, 54, ct.get("eyebrow", ""), pt=13, col=c["acc"], bold=True)
+    add_tb(sl, 560, 154, 1200, 62, ct.get("subtitle", ""), pt=17, col=c["muted"])
+    xs, ys, rots = [102, 442, 786, 1128, 1466], [282, 366, 274, 366, 280], [-2.5, 2.2, -2.0, 2.4, -2.4]
+    for ci, card in enumerate(ct.get("cards", [])[:5]):
+      cx0, cy0, rt = xs[ci], ys[ci], rots[ci]
+      frm = add_rect(sl, cx0, cy0, 348, 488, fill=c["surf"], border=c["line"], border_pt=1.2)
+      frm.rotation = rt
+      add_pic_or_placeholder(sl, card.get("image_path"), cx0 + 14, cy0 + 16, 320, 190, c, card.get("title", ""), rot=rt)
+      add_tb(sl, cx0 + 20, cy0 + 216, 308, 50, card.get("tag", ""), pt=11, col=c["acc"], bold=True)
+      add_tb(sl, cx0 + 20, cy0 + 262, 308, 60, card.get("title", ""), pt=14.5, col=c["ink"], font=template["font_serif"], bold=True)
+      add_tb(sl, cx0 + 20, cy0 + 324, 308, 154, card.get("desc", ""), pt=12, col=c["muted"], ls=1.52)
+
+  elif arch == "three_pillars":
+    set_fade(sl)
+    render_chrome(sl, c, sdata.get("section", ""), sdata.get("footnote", ""), None, dark)
+    add_art_header(sl, ct.get("art_title", ""), 84, 96, 410, 118, c)
+    add_tb(sl, 518, 106, 1200, 54, ct.get("eyebrow", ""), pt=13, col=c["acc"], bold=True)
+    add_tb(sl, 518, 154, 1200, 62, ct.get("subtitle", ""), pt=17, col=c["muted"])
+    for pi, pil in enumerate(ct.get("pillars", [])[:3]):
+      cx = 92 + pi * 586
+      topc = c["acc"] if pi == 0 else c["sec"]
+      add_rect(sl, cx, 246, 560, 708, fill=c["surf"], border=c["line"], border_pt=1.2)
+      add_rect(sl, cx, 246, 560, 7, fill=topc)
+      add_tb(sl, cx + 36, 276, 488, 52, pil.get("kicker", ""), pt=12, col=topc, bold=True)
+      add_tb(sl, cx + 32, 326, 496, 138, pil.get("title", ""), pt=16, col=c["ink"], font=template["font_serif"], bold=True, ls=1.38)
+      add_rect(sl, cx + 36, 470, 68, 3, fill=topc)
+      add_tb(sl, cx + 36, 496, 488, 376, pil.get("body", ""), pt=14.2, col=c["muted"], ls=1.62)
+      add_tb(sl, cx + 36, 890, 240, 52, pil.get("footer_tag", ""), pt=12.5, col=c["ink"], font=template["font_serif"], bold=True)
+      add_tb(sl, cx + 370, 890, 154, 52, f"0{pi + 1} / 03", pt=12.5, col=c["muted"], font=template["font_mono"], align=PP_ALIGN.RIGHT)
+
+  elif arch == "timeline_sequence":
+    set_fade(sl)
+    render_chrome(sl, c, sdata.get("section", ""), sdata.get("footnote", ""), None, dark)
+    add_art_header(sl, ct.get("art_title", ""), 80, 96, 410, 112, c)
+    add_rect(sl, 616, 126, 584, 54, fill=c["acc"], rounded=True)
+    add_tb(sl, 616, 126, 584, 54, ct.get("pill_title", ""), pt=12, col=c["bg"], bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+    stages = ct.get("stages", [])[:6]
+    labels = [st.get("chip_label", "") for st in stages]
+    for si, st in enumerate(stages):
+      pfx = f"p14_s{si}_"
+      seq = [0]
+      def nm() -> str:
+        seq[0] += 1
+        return f"{pfx}{seq[0]:02d}"
+      add_rect(sl, 84, 224, 1116, 720, fill=c["surf"], border=c["line"], border_pt=1.0, name=nm())
+      add_tb(sl, 122, 244, 1044, 62, st.get("badge", ""), pt=16, col=c["acc"], font=template["font_mono"], bold=True, name=nm())
+      add_rect(sl, 122, 314, 1044, 1.5, fill=c["line"], name=nm())
+      add_tb(sl, 122, 326, 600, 52, st.get("top_label", ""), pt=12, col=c["muted"], bold=True, name=nm())
+      add_tb(sl, 122, 374, 1044, 66, st.get("top_title", ""), pt=17.5, col=c["ink"], font=template["font_serif"], bold=True, name=nm())
+      add_tb(sl, 122, 442, 1044, 88, st.get("top_desc", ""), pt=14, col=c["muted"], ls=1.50, name=nm())
+      add_rect(sl, 122, 536, 6, 192, fill=c["acc"], name=nm())
+      add_tb(sl, 154, 534, 600, 52, st.get("bottom_label", ""), pt=12, col=c["acc"], bold=True, name=nm())
+      add_tb(sl, 154, 582, 1012, 66, st.get("bottom_title", ""), pt=17.5, col=c["ink"], font=template["font_serif"], bold=True, name=nm())
+      add_tb(sl, 154, 648, 1012, 96, st.get("bottom_desc", ""), pt=14, col=c["muted"], ls=1.50, name=nm())
+      add_rect(sl, 122, 774, 1044, 6, fill=c["line"], rounded=True, name=nm())
+      prog_w = max(46, int(1044 * ((si + 1) / max(1, len(stages)))))
+      add_rect(sl, 122, 774, prog_w, 6, fill=c["acc"], rounded=True, name=nm())
+      cx = 122
+      cw_each = int((1044 - 14 * max(0, len(labels) - 1)) / max(1, len(labels)))
+      for k, yl in enumerate(labels):
+        act = (k == si)
+        add_rect(sl, cx, 806, cw_each, 52, fill=(c["acc"] if act else c["bg"]), rounded=True, name=nm())
+        add_tb(sl, cx, 806, cw_each, 52, yl, pt=11.5, col=(c["bg"] if act else c["muted"]), font=template["font_mono"], bold=act, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, name=nm())
+        cx += cw_each + 14
+      add_rect(sl, 1304, 246, 520, 520, fill=c["surf"], border=c["line"], border_pt=2.5, rounded=False, name=nm())
+      add_tb(sl, 1344, 314, 440, 54, "同频坐标", pt=14, col=c["muted"], align=PP_ALIGN.CENTER, name=nm())
+      add_tb(sl, 1344, 378, 440, 188, st.get("dial_big", ""), pt=56, col=c["ink"], bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, name=nm())
+      add_tb(sl, 1344, 578, 440, 84, st.get("dial_sub", ""), pt=18, col=c["acc"], bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, name=nm())
+
+  elif arch == "gif_ending":
+    set_fade(sl)
+    c_dark = colors_for(True)
+    add_rect(sl, 0, 0, 1920, 1080, fill=c_dark["bg"])
+    gif_path = render_gif_ending(ct, asset_dir / f"ending_{pg:02d}.gif", template, ct.get("image_path"))
+    if gif_path and Path(gif_path).exists():
+      sl.shapes.add_picture(gif_path, px(0), px(0), px(1920), px(1080))
+    else:
+      add_tb(sl, 200, 420, 1520, 180, ct.get("hero_title", ""), pt=54, col=c_dark["sec"], align=PP_ALIGN.CENTER)
+
+  else:  # references_grid
+    set_fade(sl)
+    render_chrome(sl, c, sdata.get("section", "参考文献"), sdata.get("footnote", ""), None, dark)
+    add_tb(sl, 96, 98, 900, 52, ct.get("eyebrow", "学术规范 · 权威溯源"), pt=13, col=c["acc"], bold=True)
+    add_tb(sl, 96, 140, 1600, 96, ct.get("title", "参考文献与官方数据公报"), pt=28, col=c["ink"], font=template["font_serif"], bold=True)
+    add_rect(sl, 96, 238, 1728, 3, fill=c["acc"])
+    items = list(ct.get("items", []))
+    if credits:
+      items.append({"num": "[图源]", "citation": "Image Credits: " + "; ".join(credits[:6])})
+    step_y = min(102, int(700 / max(1, len(items))))
+    for ri, it in enumerate(items[:9]):
+      ry = 250 + ri * step_y
+      add_rect(sl, 96, ry + step_y - 6, 1728, 1, fill=c["line"])
+      add_tb(sl, 96, ry + 4, 1728, step_y - 12, f"{it.get('num', '')}  {it.get('citation', '')}", pt=13 if len(items) <= 7 else 11.5, col=c["ink"], valign=MSO_ANCHOR.MIDDLE, ls=1.36)
+
+  # Apply opt-in visual & transition overlays from the 42-effect library (zero text overflow)
+  if "29-cinematic-letterbox" in effs:
+    bar_col = RGBColor(0x06, 0x08, 0x07)
+    add_rect(sl, 0, 0, 1920, 8, fill=bar_col)
+    add_rect(sl, 0, 1072, 1920, 8, fill=bar_col)
+  if "21-rgb-glitch-offset" in effs:
+    add_rect(sl, 80, 74, 240, 2, fill=RGBColor(0x22, 0xD3, 0xEE))
+    add_rect(sl, 92, 81, 240, 2, fill=RGBColor(0xF4, 0x3F, 0x5E))
+  if "22-neon-outline-glow" in effs and dark:
+    add_rect(sl, 72, 86, 1776, 904, fill=None, border=c["acc"], border_pt=1.8)
+  if "41-hud-radar-scanline" in effs:
+    for hx, hy, sx, sy in [(68, 90, 1, 1), (1852, 90, -1, 1), (68, 984, 1, -1), (1852, 984, -1, -1)]:
+      add_rect(sl, hx if sx > 0 else hx - 26, hy, 26, 2, fill=c["acc"])
+      add_rect(sl, hx, hy if sy > 0 else hy - 26, 2, 26, fill=c["acc"])
+  if arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence", "gif_ending"):
+    if "40-curtain-doors-split" in effs and arch == "cover_cutout":
+      set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:split orient="vert" inout="out"/></p:transition>')
+    elif "39-camera-shutter-iris" in effs and pg % 3 == 0:
+      set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:wheel spokes="8"/></p:transition>')
+    elif "12-origami-panel-fold" in effs and pg % 4 == 0:
+      set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:blinds dir="vert"/></p:transition>')
+    elif "02-infinite-canvas-pan" in effs and arch == "scroll_timeline":
+      set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:push dir="r"/></p:transition>')
+
+
+def compile_deck_pptx(blueprint: dict[str, Any], template: dict[str, Any], req_card: dict[str, Any] | None, out_pptx: Path, media_manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+  from pptx import Presentation
+
+  prs = Presentation()
+  prs.slide_width = px(1920)
+  prs.slide_height = px(1080)
+  blank = prs.slide_layouts[6]
+
+  target_player = (req_card or {}).get("target_player") or blueprint.get("target_player") or "office"
+  is_wps = target_player.lower() == "wps"
+  asset_dir = out_pptx.parent / "_ppt_assets"
+  asset_dir.mkdir(parents=True, exist_ok=True)
+
+  credits: list[str] = []
+  if media_manifest:
+    for item in media_manifest.get("items", []):
+      if item.get("attribution"):
+        credits.append(item["attribution"])
+
+  slides_data = blueprint.get("slides", [])
+  total = len(slides_data)
+  editable_titles = bool((req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
+  for idx, sdata in enumerate(slides_data):
+    sl = prs.slides.add_slide(blank)
+    effs = resolve_slide_effects(sdata, blueprint, req_card)
+    slide_edit = bool(sdata.get("editable_titles", editable_titles))
+    _render_slide_into(sl, idx, total, sdata, template, asset_dir, is_wps, credits if idx == total - 1 else None, active_effects=effs, editable_titles=slide_edit)
+
+  out_pptx.parent.mkdir(parents=True, exist_ok=True)
+  prs.save(str(out_pptx))
+  return {"output": str(out_pptx), "slide_count": total, "target_player": target_player, "credits_embedded": len(credits)}
+
+
+def patch_single_slide_pptx(pptx_path: Path, blueprint: dict[str, Any], template: dict[str, Any], req_card: dict[str, Any] | None, slide_num: int, out_pptx: Path) -> dict[str, Any]:
+  """Hot-patch slide_num (1-based) in-place inside an existing PPTX without disturbing remaining slides."""
+  from pptx import Presentation
+
+  prs = Presentation(str(pptx_path))
+  slides_data = blueprint.get("slides", [])
+  if slide_num < 1 or slide_num > len(prs.slides) or slide_num > len(slides_data):
+    raise IndexError(f"Slide {slide_num} out of bounds (pptx={len(prs.slides)}, blueprint={len(slides_data)})")
+
+  sl = prs.slides[slide_num - 1]
+  spTree = sl.shapes._spTree
+  for child in list(spTree):
+    tag = child.tag.split("}")[-1]
+    if tag not in ("nvGrpSpPr", "grpSpPr"):
+      spTree.remove(child)
+
+  target_player = (req_card or {}).get("target_player") or blueprint.get("target_player") or "office"
+  is_wps = target_player.lower() == "wps"
+  asset_dir = out_pptx.parent / "_ppt_assets"
+  asset_dir.mkdir(parents=True, exist_ok=True)
+
+  sdata = slides_data[slide_num - 1]
+  effs = resolve_slide_effects(sdata, blueprint, req_card)
+  editable_titles = bool(sdata.get("editable_titles") or (req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
+  _render_slide_into(sl, slide_num - 1, len(slides_data), sdata, template, asset_dir, is_wps, active_effects=effs, editable_titles=editable_titles)
+  prs.save(str(out_pptx))
+  return {"patched_slide": slide_num, "output": str(out_pptx)}
+
+
+def build_standalone_html(blueprint: dict[str, Any], template: dict[str, Any], out_html: Path) -> str:
+  """Export a compact self-contained 1920x1080 keyboard-driven HTML presentation."""
+  dark_def = template.get("default_theme", "light") == "dark"
+  bg_l, ink_l, acc_l = template["bg_light"], template["ink_light"], template["accent"]
+  bg_d, ink_d, acc_d = template["bg_dark"], template["ink_dark"], template["accent_dark"]
+  slides = blueprint.get("slides", [])
+  cards_html = []
+  for idx, s in enumerate(slides):
+    ct = s.get("content", {})
+    is_d = (s.get("theme") or ("dark" if dark_def else "light")) == "dark"
+    title = ct.get("hero_title") or ct.get("art_title") or ct.get("title") or ct.get("right_title") or s.get("section", "")
+    body_bits = []
+    if ct.get("subtitle") or ct.get("pill_title"):
+      body_bits.append(f"<p style='font-size:30px;opacity:.9'>{html_lib.escape(str(ct.get('subtitle') or ct.get('pill_title')))}</p>")
+    if ct.get("heading"):
+      body_bits.append(f"<h2 style='font-size:36px;margin:0 0 18px'>{html_lib.escape(str(ct['heading']))}</h2>")
+    if ct.get("lead") or ct.get("left_body"):
+      body_bits.append(f"<p style='font-size:26px;line-height:1.65;max-width:1280px'>{html_lib.escape(str(ct.get('lead') or ct.get('left_body')))}</p>")
+    if ct.get("takeaway"):
+      body_bits.append(f"<p style='font-size:26px;line-height:1.65;max-width:1280px'>{html_lib.escape(str(ct['takeaway']))}</p>")
+    if ct.get("kpis"):
+      khtml = "".join(f"<div style='padding:20px 28px;border:1px solid rgba(128,128,128,.35);border-radius:10px'><div style='font-size:44px;font-weight:700'>{html_lib.escape(str(k.get('value','')))} {html_lib.escape(str(k.get('unit','')))}</div><div style='font-size:20px;opacity:.85'>{html_lib.escape(str(k.get('label','')))}</div></div>" for k in ct["kpis"][:4])
+      body_bits.append(f"<div style='display:flex;gap:24px;margin-top:24px'>{khtml}</div>")
+    if ct.get("fans"):
+      fhtml = "".join(f"<div style='flex:1;padding:24px;border:1px solid currentColor;border-radius:10px;text-align:center;font-size:22px;font-weight:600'>{html_lib.escape(str(f.get('label','')))}</div>" for f in ct["fans"][:4])
+      body_bits.append(f"<div style='display:flex;gap:20px;margin-top:24px'>{fhtml}</div>")
+    if ct.get("cards"):
+      chtml = "".join(f"<div style='flex:1;padding:20px;border:1px solid rgba(128,128,128,.4);border-radius:10px'><div style='font-size:16px;opacity:.75'>{html_lib.escape(str(cd.get('tag','')))}</div><h3 style='font-size:22px;margin:8px 0'>{html_lib.escape(str(cd.get('title','')))}</h3><p style='font-size:18px;line-height:1.5;opacity:.88'>{html_lib.escape(str(cd.get('body') or cd.get('desc') or ''))}</p></div>" for cd in ct["cards"][:5])
+      body_bits.append(f"<div style='display:flex;gap:18px;margin-top:20px'>{chtml}</div>")
+    if ct.get("stages"):
+      shtml = "".join(f"<div style='flex:1;padding:20px;border:1px solid rgba(128,128,128,.4);border-radius:10px'><div style='font-size:28px;font-weight:700'>{html_lib.escape(str(st.get('dial_big','')))}</div><div style='font-size:18px;margin:6px 0'>{html_lib.escape(str(st.get('top_title','')))}</div><div style='font-size:16px;opacity:.85'>{html_lib.escape(str(st.get('bottom_title','')))}</div></div>" for st in ct["stages"][:6])
+      body_bits.append(f"<div style='display:flex;gap:16px;margin-top:24px'>{shtml}</div>")
+    if ct.get("items") and isinstance(ct["items"], list):
+      lis = "".join(f"<li style='margin:14px 0;font-size:24px'><strong>{html_lib.escape(str(it.get('heading') or it.get('num') or ''))}</strong> {html_lib.escape(str(it.get('body') or it.get('citation') or ''))}</li>" for it in ct["items"][:9])
+      body_bits.append(f"<ul style='padding-left:28px'>{lis}</ul>")
+    if ct.get("pillars"):
+      cols = "".join(f"<div style='flex:1;padding:28px;border:1px solid currentColor;border-radius:10px'><h3 style='font-size:26px;margin:0 0 12px'>{html_lib.escape(str(p.get('title','')))}</h3><p style='font-size:20px;line-height:1.55;opacity:.85'>{html_lib.escape(str(p.get('body','')))}</p></div>" for p in ct["pillars"][:3])
+      body_bits.append(f"<div style='display:flex;gap:24px;margin-top:24px'>{cols}</div>")
+    active_cls = " active" if idx == 0 else ""
+    cards_html.append(
+        f"<section class='slide{active_cls}' data-theme='{'dark' if is_d else 'light'}' style='padding:100px 100px;background:{bg_d if is_d else bg_l};color:{ink_d if is_d else ink_l}'>"
+        f"<div style='font-size:20px;color:{acc_d if is_d else acc_l};margin-bottom:14px'>{html_lib.escape(str(s.get('section','')))} · {idx+1:02d}/{len(slides):02d}</div>"
+        f"<h1 style='font-size:60px;margin:0 0 24px'>{html_lib.escape(str(title))}</h1>"
+        f"{''.join(body_bits)}"
+        f"<div style='position:absolute;left:100px;right:100px;bottom:48px;font-size:18px;opacity:.7;border-top:1px solid rgba(128,128,128,.3);padding-top:14px'>{html_lib.escape(str(s.get('footnote','')))}</div>"
+        f"</section>"
+    )
+
+  doc = f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"/><meta http-equiv="Content-Type" content="text/html; charset=utf-8"/><title>{html_lib.escape(blueprint.get('deck_title','Presentation'))}</title>
+<style>
+html,body{{margin:0;width:100%;height:100%;overflow:hidden;background:#0a0d0c;font-family:"Noto Sans SC","Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,sans-serif}}
+.vp{{position:fixed;inset:0;overflow:hidden}}
+.stage{{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}}
+.slide{{position:absolute;inset:0;box-sizing:border-box;visibility:hidden;opacity:0;transition:opacity .45s ease;pointer-events:none}}
+.slide.active{{visibility:visible;opacity:1;pointer-events:auto}}
+.nav{{position:fixed;right:24px;bottom:20px;z-index:20;display:flex;gap:10px}}
+.nav button{{padding:8px 16px;border-radius:99px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.6);color:#fff;cursor:pointer}}
+</style></head>
+<body><div class="vp" id="vp"><div class="stage" id="st">{''.join(cards_html)}</div></div>
+<div class="nav"><button onclick="go(c-1)">←</button><button onclick="go(c+1)">→</button></div>
+<script>
+const st=document.getElementById('st'),vp=document.getElementById('vp'),sl=Array.from(document.querySelectorAll('.slide'));
+let c=0;function fit(){{const s=Math.min(vp.clientWidth/1920,vp.clientHeight/1080);st.style.transform=`translate(${{(vp.clientWidth-1920*s)/2}}px,${{(vp.clientHeight-1080*s)/2}}px) scale(${{s}})`}}
+window.addEventListener('resize',fit);fit();
+function go(n){{if(n<0||n>=sl.length)return;sl[c].classList.remove('active');c=n;sl[c].classList.add('active')}}
+window.addEventListener('keydown',e=>{{if(e.key==='ArrowRight'||e.key===' ')go(c+1);if(e.key==='ArrowLeft')go(c-1)}});
+</script></body></html>"""
+  out_html.parent.mkdir(parents=True, exist_ok=True)
+  out_html.write_text(doc, encoding="utf-8")
+  return str(out_html)

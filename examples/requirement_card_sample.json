@@ -1,0 +1,25 @@
+{
+  "topic": "中国式现代化进程中的人民史诗与 2026 级青年的“十五五”坐标",
+  "mode": "simple",
+  "scenario": "course_presentation",
+  "audience": "高校思政课程任课教师与本科生同学",
+  "duration_minutes": 8,
+  "page_budget": 12,
+  "register": "cn-party-civic",
+  "discipline": "civic",
+  "template_id": "01-celadon-titanium",
+  "target_player": "office",
+  "effect_pack": "editorial-east",
+  "citation_style": "GB/T 7714",
+  "group_members": [
+    {"name": "张同学", "slides": [1, 2, 3, 4], "role": "绪论与人民史观"},
+    {"name": "李同学", "slides": [5, 6, 7, 8], "role": "科技跃迁与新质生产力"},
+    {"name": "王同学", "slides": [9, 10, 11, 12], "role": "青年担当与同频行动"}
+  ],
+  "rubric_points": [
+    "结合党的二十大或二十届四中全会原文精神",
+    "包含权威统计数据与 GB/T 7714 参考文献",
+    "体现 2026 级大学生的青年思考与辩证视角"
+  ],
+  "deliverables": ["pptx", "html", "script"]
+}

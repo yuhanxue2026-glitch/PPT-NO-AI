@@ -1,0 +1,10 @@
+workspace/
+__pycache__/
+*.pyc
+*.pptx
+*.pdf
+*.mp4
+!examples/**
+.env
+.DS_Store
+Thumbs.db

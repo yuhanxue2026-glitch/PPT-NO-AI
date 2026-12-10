@@ -1,0 +1,978 @@
+# -*- coding: utf-8 -*-
+"""PPT — No AI CLI Engine.
+
+Subcommands:
+  init-card            Create/normalize requirement_card.json (simple/detailed/custom)
+  list-templates       Filter 40 parameterized OFL templates & optional swatch gallery
+  fetch-media          Rate-limited CC0/commercial photo fetcher + quality & redline filters
+  validate-blueprint   Cross-model JSON repair, weighted slot limit checks & rubric verification
+  build-pptx           Deterministic 1920x1080 Office Morph / WPS compatible PPTX compiler
+  patch-slide          Hot-patch a single slide in-place without regenerating full deck
+  audit-pptx           6-dimension inspection (COM/geometric overflow, prompt leaks, citations, WCAG, WPS)
+  export-deliverables  Export HTML, per-speaker script, PDF, 16:9 & Douyin 9:16 60fps MP4
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+from urllib import error as urllib_error
+from urllib import parse as urllib_parse
+from urllib import request as urllib_request
+
+SCRIPTS_DIR = Path(__file__).resolve().parent
+REPO_DIR = SCRIPTS_DIR.parent
+REFS_DIR = REPO_DIR / "references"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+import render_engine  # noqa: E402
+
+
+class RateLimitError(Exception):
+  """Raised when external media API responds with HTTP 429."""
+
+
+class RateLimitedClient:
+  """HTTP client enforcing >= 1 req/s via time.monotonic() + cross-process tempfile lock."""
+
+  def __init__(self, rps: float = 1.0):
+    self.delay = 1.0 / max(0.1, rps)
+    self.lock_file = Path(tempfile.gettempdir()) / "ppt_no_ai_media_ratelimit.lock"
+    self.last_local = 0.0
+
+  def _wait(self) -> None:
+    # Enforce cross-process interval using file timestamp + in-process monotonic clock
+    now_wall = time.time()
+    if self.lock_file.exists():
+      try:
+        prev = float(self.lock_file.read_text(encoding="utf-8").strip() or "0")
+        wait_wall = self.delay - (now_wall - prev)
+        if 0 < wait_wall < 10.0:
+          time.sleep(wait_wall)
+      except (OSError, ValueError):
+        pass
+    elapsed = time.monotonic() - self.last_local
+    if elapsed < self.delay:
+      time.sleep(self.delay - elapsed)
+    self.last_local = time.monotonic()
+    try:
+      self.lock_file.write_text(f"{time.time():.4f}", encoding="utf-8")
+    except OSError:
+      pass
+
+  def get_json(self, url: str, headers: dict[str, str] | None = None, retries: int = 3) -> Any:
+    hdrs = {"User-Agent": "PPT-No-AI-Skill/2.0 (OpenSource Education CLI)", "Accept": "application/json"}
+    if headers:
+      hdrs.update(headers)
+    for attempt in range(retries):
+      self._wait()
+      try:
+        req = urllib_request.Request(url, headers=hdrs)
+        with urllib_request.urlopen(req, timeout=25) as resp:
+          return json.loads(resp.read().decode("utf-8"))
+      except urllib_error.HTTPError as e:
+        if e.code == 429:
+          wait = 2 ** attempt
+          print(f"Rate limited (429) from {url}, retrying in {wait}s...", file=sys.stderr)
+          if attempt == retries - 1:
+            raise RateLimitError(f"HTTP 429 Too Many Requests from {url} (limit={1/self.delay:.1f} req/s)") from e
+          time.sleep(wait)
+          continue
+        if e.code >= 500:
+          wait = 2 ** attempt
+          print(f"Server error {e.code} from {url}, retrying in {wait}s...", file=sys.stderr)
+          if attempt == retries - 1:
+            raise RuntimeError(f"HTTP {e.code} from {url} after {retries} retries") from e
+          time.sleep(wait)
+          continue
+        try:
+          body = e.read().decode("utf-8", errors="replace")[:1000]
+        except OSError:
+          body = str(e.reason)
+        raise RuntimeError(f"HTTP {e.code} from {url}: {body}") from e
+      except urllib_error.URLError as e:
+        if attempt == retries - 1:
+          raise RuntimeError(f"Network error connecting to {url}: {e}") from e
+        time.sleep(2 ** attempt)
+
+  def download_binary(self, url: str, dest: Path, retries: int = 3) -> Path:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    hdrs = {"User-Agent": "PPT-No-AI-Skill/2.0 (OpenSource Education CLI)"}
+    for attempt in range(retries):
+      self._wait()
+      try:
+        req = urllib_request.Request(url, headers=hdrs)
+        with urllib_request.urlopen(req, timeout=35) as resp:
+          dest.write_bytes(resp.read())
+        return dest
+      except urllib_error.HTTPError as e:
+        if e.code == 429:
+          wait = 2 ** attempt
+          if attempt == retries - 1:
+            raise RateLimitError(f"HTTP 429 downloading {url}") from e
+          time.sleep(wait)
+          continue
+        if e.code >= 500 and attempt < retries - 1:
+          time.sleep(2 ** attempt)
+          continue
+        raise RuntimeError(f"HTTP {e.code} downloading {url}") from e
+      except urllib_error.URLError as e:
+        if attempt == retries - 1:
+          raise RuntimeError(f"Failed downloading {url}: {e}") from e
+        time.sleep(2 ** attempt)
+    return dest
+
+
+def load_json_tolerant(path: Path, auto_fix: bool = False) -> tuple[Any, list[str]]:
+  """Load JSON cleanly; handle UTF-8 BOM and optionally strip LLM fences/trailing commas."""
+  raw = path.read_text(encoding="utf-8-sig")
+  repairs: list[str] = []
+  try:
+    return json.loads(raw), repairs
+  except json.JSONDecodeError:
+    if not auto_fix:
+      raise
+  fixed = raw.strip()
+  if fixed.startswith("```"):
+    fixed = re.sub(r"^```(?:json)?\s*", "", fixed)
+    fixed = re.sub(r"\s*```$", "", fixed)
+    repairs.append("stripped_markdown_code_fence")
+  fixed2 = re.sub(r",\s*([}\]])", r"\1", fixed)
+  if fixed2 != fixed:
+    repairs.append("removed_trailing_commas")
+  data = json.loads(fixed2)
+  return data, repairs
+
+
+def write_json(data: Any, out_path: Path) -> None:
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+  print(f"Success! Data written to: {out_path}")
+
+
+def text_weight(s: str) -> int:
+  """Calculate visual width units: full-width/CJK = 2, ASCII/half-width = 1."""
+  total = 0
+  for ch in str(s):
+    if ch in ("\n", "\r"):
+      continue
+    total += 2 if ord(ch) > 127 else 1
+  return total
+
+
+def load_templates() -> list[dict[str, Any]]:
+  return json.loads((REFS_DIR / "templates_40.json").read_text(encoding="utf-8"))
+
+
+def load_effects() -> list[dict[str, Any]]:
+  return json.loads((REFS_DIR / "effects_42.json").read_text(encoding="utf-8"))
+
+
+def recommend_effect_pack(discipline: str, target_player: str) -> str:
+  if target_player.lower() == "wps":
+    return "wps-safe"
+  d = (discipline or "").lower()
+  if d in ("tech", "cs", "ai", "engineering"):
+    return "cyber-tech"
+  if d in ("business", "defense", "research"):
+    return "interactive-lab"
+  if d in ("design", "media", "film"):
+    return "cinematic"
+  return "editorial-east"
+
+
+def find_template(tpl_id: str | None, discipline: str | None = None) -> dict[str, Any]:
+  all_t = load_templates()
+  if tpl_id:
+    for t in all_t:
+      if t["id"] == tpl_id:
+        return t
+  if discipline:
+    for t in all_t:
+      if discipline.lower() in [d.lower() for d in t.get("disciplines", [])]:
+        return t
+  return all_t[0]
+
+
+# ==========================================================
+# Subcommand 1: init-card
+# ==========================================================
+def cmd_init_card(args: argparse.Namespace) -> None:
+  inp = {}
+  if args.input and Path(args.input).exists():
+    inp, _ = load_json_tolerant(Path(args.input), auto_fix=True)
+
+  discipline = inp.get("discipline", "general")
+  target_player = inp.get("target_player", "office")
+  auto_tpl = find_template(inp.get("template_id"), discipline)["id"]
+  effect_pack = inp.get("effect_pack") or recommend_effect_pack(discipline, target_player)
+  card = {
+      "topic": inp.get("topic", "未命名演示主题"),
+      "mode": inp.get("mode", "simple"),
+      "fast_track_defaults_used": bool(inp.get("fast_track_defaults_used", False)),
+      "scenario": inp.get("scenario", "course_presentation"),
+      "audience": inp.get("audience", "高校师生与课堂听众"),
+      "duration_minutes": int(inp.get("duration_minutes", 8)),
+      "page_budget": int(inp.get("page_budget", 14)),
+      "register": inp.get("register", "cn-course-general"),
+      "discipline": discipline,
+      "template_id": auto_tpl,
+      "target_player": target_player,
+      "effect_pack": effect_pack,
+      "selected_effects": inp.get("selected_effects", render_engine.EFFECT_PACK_PRESETS.get(effect_pack, [])),
+      "citation_style": inp.get("citation_style", "GB/T 7714"),
+      "group_members": inp.get("group_members", []),
+      "rubric_points": inp.get("rubric_points", []),
+      "deliverables": inp.get("deliverables", ["pptx", "script"]),
+      "cover_meta": inp.get("cover_meta", {}),
+  }
+  out = Path(args.output)
+  write_json(card, out)
+
+
+# ==========================================================
+# Subcommand 2: list-templates & list-effects
+# ==========================================================
+def cmd_list_templates(args: argparse.Namespace) -> None:
+  templates = load_templates()
+  filtered = templates
+  if args.discipline:
+    dlow = args.discipline.lower()
+    filtered = [t for t in filtered if dlow in [d.lower() for d in t.get("disciplines", [])] or dlow in t["family"].lower()]
+  if args.theme:
+    filtered = [t for t in filtered if t.get("default_theme") == args.theme]
+  if args.query:
+    qlow = args.query.lower()
+    filtered = [t for t in filtered if qlow in (t["id"] + t["name"] + t["family"]).lower()]
+
+  gallery_path = ""
+  if args.gallery_out:
+    gallery_path = render_engine.render_template_gallery(filtered or templates, Path(args.gallery_out))
+
+  res = {
+      "total_available": len(templates),
+      "matched_count": len(filtered),
+      "gallery_png": gallery_path,
+      "templates": filtered,
+  }
+  write_json(res, Path(args.output))
+
+
+def cmd_list_effects(args: argparse.Namespace) -> None:
+  effects = load_effects()
+  filtered = effects
+  if args.category:
+    clow = args.category.lower()
+    filtered = [e for e in filtered if clow in e.get("category", "").lower() or clow in e.get("category_zh", "").lower()]
+  if args.player and args.player.lower() == "wps":
+    # Prioritize effects whose fallback cleanly highlights native WPS equivalence or zero-loss behavior
+    filtered = [e for e in filtered if ("全" in e.get("wps_fallback", "") or "原生" in e.get("wps_fallback", "") or "降级" in e.get("wps_fallback", "") or "兼容" in e.get("wps_fallback", ""))]
+  if args.query:
+    qlow = args.query.lower()
+    filtered = [e for e in filtered if qlow in (e["id"] + e["name_zh"] + e["name_en"] + e["recipe"]).lower()]
+
+  gallery_path = ""
+  if args.gallery_out:
+    gallery_path = render_engine.render_effects_gallery(filtered or effects, Path(args.gallery_out))
+
+  res = {
+      "total_available": len(effects),
+      "matched_count": len(filtered),
+      "presets": render_engine.EFFECT_PACK_PRESETS,
+      "gallery_png": gallery_path,
+      "effects": filtered,
+  }
+  write_json(res, Path(args.output))
+
+
+# ==========================================================
+# Subcommand 3: fetch-media
+# ==========================================================
+def _image_quality_check(img_path: Path, min_width: int) -> tuple[bool, str, dict[str, Any]]:
+  """Programmatic quality check protecting text-only models from icons/blurry images."""
+  if not render_engine.PIL_OK:
+    return True, "pillow_not_installed_basic_ok", {"size_bytes": img_path.stat().st_size}
+  try:
+    from PIL import Image, ImageStat
+    with Image.open(img_path) as im:
+      w, h = im.size
+      ar = w / max(1, h)
+      if w < min_width or h < 500:
+        return False, f"low_resolution ({w}x{h} < min_width={min_width})", {"w": w, "h": h}
+      if ar < 0.45 or ar > 3.2:
+        return False, f"extreme_aspect_ratio ({ar:.2f})", {"w": w, "h": h}
+      gray = im.convert("L").resize((240, 160))
+      stat = ImageStat.Stat(gray)
+      std = stat.stddev[0]
+      if std < 14.0:
+        return False, f"flat_or_blank_image (stddev={std:.1f})", {"w": w, "h": h}
+      return True, "ok", {"w": w, "h": h, "stddev": round(std, 1)}
+  except Exception as e:
+    return False, f"corrupt_image ({e})", {}
+
+
+def cmd_fetch_media(args: argparse.Namespace) -> None:
+  blacklist = json.loads((REFS_DIR / "prompt_leak_blacklist.json").read_text(encoding="utf-8"))
+  qlow = args.query.lower()
+  for kw in blacklist.get("compliance_redline_keywords", []):
+    if kw.lower() in qlow:
+      res = {
+          "status": "blocked_redline",
+          "query": args.query,
+          "reason": f"Matched compliance redline keyword '{kw}'. 中国地图及国徽国旗类图片禁止自动抓取网图，请用户使用自然资源部标准地图或官方规范素材。",
+          "items": [],
+      }
+      write_json(res, Path(args.output))
+      print(f"Compliance redline blocked automatic media search for '{args.query}'.", file=sys.stderr)
+      sys.exit(1)
+
+  out_json = Path(args.output)
+  media_dir = out_json.parent / "media"
+  media_dir.mkdir(parents=True, exist_ok=True)
+  client = RateLimitedClient(rps=1.0)
+  items: list[dict[str, Any]] = []
+  errors: list[str] = []
+
+  # 1. Optional Pexels (if API key configured)
+  pexels_key = os.environ.get("PEXELS_API_KEY", "").strip()
+  if pexels_key and len(items) < args.limit:
+    try:
+      url = "https://api.pexels.com/v1/search?" + urllib_parse.urlencode({"query": args.query, "per_page": min(10, args.limit * 2), "orientation": "landscape"})
+      data = client.get_json(url, headers={"Authorization": pexels_key})
+      for ph in data.get("photos", []):
+        if len(items) >= args.limit:
+          break
+        src_url = ph.get("src", {}).get("large2x") or ph.get("src", {}).get("original")
+        if not src_url:
+          continue
+        fname = f"pexels_{ph.get('id')}.jpg"
+        dest = media_dir / fname
+        client.download_binary(src_url, dest)
+        ok, reason, meta = _image_quality_check(dest, args.min_width)
+        if not ok:
+          dest.unlink(missing_ok=True)
+          continue
+        author = ph.get("photographer", "Pexels Contributor")
+        items.append({
+            "source": "pexels",
+            "title": ph.get("alt") or args.query,
+            "author": author,
+            "license": "Pexels License (Free commercial use)",
+            "source_url": ph.get("url", src_url),
+            "local_path": str(dest),
+            "attribution": f"Photo by {author} via Pexels",
+            "meta": meta,
+        })
+    except Exception as e:
+      errors.append(f"pexels: {e}")
+
+  # 2. Zero-Key Primary Source A: Openverse (CC0 / Public Domain / CC-BY)
+  if len(items) < args.limit:
+    try:
+      ov_url = "https://api.openverse.org/v1/images/?" + urllib_parse.urlencode({
+          "q": args.query,
+          "page_size": min(15, args.limit * 3),
+          "license_type": "commercial",
+      })
+      data = client.get_json(ov_url)
+      for ph in data.get("results", []):
+        if len(items) >= args.limit:
+          break
+        src_url = ph.get("url")
+        if not src_url:
+          continue
+        ext = ".png" if ".png" in src_url.lower() else ".jpg"
+        hid = hashlib.md5(src_url.encode("utf-8")).hexdigest()[:10]
+        dest = media_dir / f"openverse_{hid}{ext}"
+        try:
+          client.download_binary(src_url, dest)
+        except Exception:
+          continue
+        ok, reason, meta = _image_quality_check(dest, args.min_width)
+        if not ok:
+          dest.unlink(missing_ok=True)
+          continue
+        author = ph.get("creator") or "Openverse Contributor"
+        lic = f"{ph.get('license', 'cc').upper()} {ph.get('license_version', '')}".strip()
+        items.append({
+            "source": "openverse",
+            "title": ph.get("title") or args.query,
+            "author": author,
+            "license": lic,
+            "source_url": ph.get("foreign_landing_url") or src_url,
+            "local_path": str(dest),
+            "attribution": f"\"{ph.get('title') or args.query}\" by {author} ({lic})",
+            "meta": meta,
+        })
+    except Exception as e:
+      errors.append(f"openverse: {e}")
+
+  # 3. Zero-Key Primary Source B: Wikimedia Commons
+  if len(items) < args.limit:
+    try:
+      wm_url = "https://commons.wikimedia.org/w/api.php?" + urllib_parse.urlencode({
+          "action": "query",
+          "format": "json",
+          "generator": "search",
+          "gsrsearch": f"{args.query} filetype:bitmap",
+          "gsrnamespace": "6",
+          "gsrlimit": str(min(15, args.limit * 3)),
+          "prop": "imageinfo",
+          "iiprop": "url|size|extmetadata",
+      })
+      data = client.get_json(wm_url)
+      pages = list(data.get("query", {}).get("pages", {}).values())
+      for p in pages:
+        if len(items) >= args.limit:
+          break
+        ii = (p.get("imageinfo") or [{}])[0]
+        src_url = ii.get("url")
+        w0 = int(ii.get("width", 0))
+        if not src_url or w0 < args.min_width:
+          continue
+        meta_ext = ii.get("extmetadata", {})
+        lic_short = (meta_ext.get("LicenseShortName") or {}).get("value", "")
+        if not any(tag in lic_short.upper() for tag in ("CC0", "CC BY", "CC-BY", "PUBLIC DOMAIN", "PD")):
+          continue
+        author_raw = (meta_ext.get("Artist") or {}).get("value", "Wikimedia Contributor")
+        author = re.sub(r"<[^>]+>", "", author_raw).strip()[:60] or "Wikimedia Contributor"
+        hid = hashlib.md5(src_url.encode("utf-8")).hexdigest()[:10]
+        dest = media_dir / f"wikimedia_{hid}.jpg"
+        try:
+          client.download_binary(src_url, dest)
+        except Exception:
+          continue
+        ok, _, meta = _image_quality_check(dest, args.min_width)
+        if not ok:
+          dest.unlink(missing_ok=True)
+          continue
+        items.append({
+            "source": "wikimedia",
+            "title": p.get("title", args.query).replace("File:", ""),
+            "author": author,
+            "license": lic_short,
+            "source_url": ii.get("descriptionurl") or src_url,
+            "local_path": str(dest),
+            "attribution": f"{p.get('title', '').replace('File:', '')} by {author} ({lic_short})",
+            "meta": meta,
+        })
+    except Exception as e:
+      errors.append(f"wikimedia: {e}")
+
+  res = {
+      "status": "ok" if items else "no_results",
+      "query": args.query,
+      "count": len(items),
+      "errors": errors,
+      "items": items,
+  }
+  write_json(res, out_json)
+
+
+# ==========================================================
+# Subcommand 4: validate-blueprint (Cross-Model Self-Healing Validator)
+# ==========================================================
+SLOT_LIMITS = {
+    "cover_cutout": {"hero_title": 16, "eyebrow": 56, "subtitle": 52, "tagline": 88, "seal_text": 8},
+    "scroll_timeline": {"art_title": 14, "eyebrow": 52, "subtitle": 72},
+    "split_compare": {"art_title": 14, "eyebrow": 54, "heading": 52, "lead": 130},
+    "spotlight_steps": {"art_title": 14, "eyebrow": 72},
+    "wave_bridge": {"art_title": 14, "left_eyebrow": 40, "left_heading": 60, "left_body": 146, "right_title": 24, "right_body": 78},
+    "fan_overview": {"art_title": 28, "eyebrow": 56, "lead": 156},
+    "fan_chart_relay": {"eyebrow": 56, "title": 56, "takeaway": 156},
+    "polaroid_stack": {"art_title": 16, "eyebrow": 56, "subtitle": 72},
+    "three_pillars": {"art_title": 16, "eyebrow": 56, "subtitle": 72},
+    "timeline_sequence": {"art_title": 16, "pill_title": 56},
+    "gif_ending": {"eyebrow": 40, "hero_title": 18, "subtitle": 32, "footer_line": 74},
+    "references_grid": {"eyebrow": 44, "title": 72},
+}
+
+
+def cmd_validate_blueprint(args: argparse.Namespace) -> None:
+  bp_path = Path(args.blueprint)
+  blueprint, repairs = load_json_tolerant(bp_path, auto_fix=args.auto_fix)
+  if args.auto_fix and repairs:
+    bp_path.write_text(json.dumps(blueprint, ensure_ascii=False, indent=2), encoding="utf-8")
+
+  blacklist = json.loads((REFS_DIR / "prompt_leak_blacklist.json").read_text(encoding="utf-8"))
+  leak_terms = blacklist.get("production_leak_terms", [])
+
+  errors: list[dict[str, Any]] = []
+  warnings: list[dict[str, Any]] = []
+  cited_nums: set[str] = set()
+  ref_nums: set[str] = set()
+
+  def check_str(sidx: int, field: str, val: Any, limit: int | None = None) -> None:
+    if not isinstance(val, str):
+      return
+    for lt in leak_terms:
+      if lt in val:
+        errors.append({"slide": sidx, "type": "PROMPT_LEAK", "field": field, "term": lt, "fix": f"移除或改写 '{lt}'，若为放映操作说明请移至 slide.notes。"})
+    if limit is not None:
+      w = text_weight(val)
+      if w > limit:
+        errors.append({
+            "slide": sidx,
+            "type": "TEXT_OVERFLOW_RISK",
+            "field": field,
+            "units": w,
+            "limit": limit,
+            "fix": f"第 {sidx} 页字段 '{field}' 超长（{w}/{limit} 单位），请精简约 {math.ceil((w - limit) / 2)} 个汉字。",
+        })
+    for m in re.findall(r"\[(\d+)\]", val):
+      cited_nums.add(m)
+
+  slides = blueprint.get("slides", [])
+  if not slides:
+    errors.append({"slide": 0, "type": "EMPTY_DECK", "fix": "slides 数组为空"})
+
+  valid_eff_ids = {e["id"] for e in load_effects()}
+  req_data = None
+  if args.requirement and Path(args.requirement).exists():
+    req_data, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
+  target_player = (req_data or {}).get("target_player") or blueprint.get("target_player") or "office"
+
+  for idx, sdata in enumerate(slides, 1):
+    for eid in render_engine.resolve_slide_effects(sdata, blueprint, req_data):
+      if eid not in valid_eff_ids:
+        warnings.append({"slide": idx, "type": "UNKNOWN_EFFECT_ID", "effect": eid, "fix": "请从 references/effects_42.json 的 42 项特效中选择标准 ID。"})
+    arch = sdata.get("archetype", "")
+    if arch not in SLOT_LIMITS:
+      errors.append({"slide": idx, "type": "UNKNOWN_ARCHETYPE", "archetype": arch, "fix": f"请从 {list(SLOT_LIMITS.keys())} 中选择。"})
+      continue
+    ct = sdata.get("content", {})
+    for fld, lim in SLOT_LIMITS[arch].items():
+      check_str(idx, fld, ct.get(fld, ""), lim)
+    check_str(idx, "section", sdata.get("section", ""), 68)
+    check_str(idx, "footnote", sdata.get("footnote", ""), 190)
+
+    # Nested item checks
+    for k, it in enumerate(ct.get("items", [])):
+      if isinstance(it, dict):
+        if "citation" in it:
+          m = re.search(r"(\d+)", str(it.get("num", "")))
+          if m:
+            ref_nums.add(m.group(1))
+          check_str(idx, f"items[{k}].citation", it.get("citation", ""), 196)
+        else:
+          check_str(idx, f"items[{k}].heading", it.get("heading", ""), 32)
+          check_str(idx, f"items[{k}].body", it.get("body", ""), 132)
+    for k, pil in enumerate(ct.get("pillars", [])):
+      check_str(idx, f"pillars[{k}].title", pil.get("title", ""), 52)
+      check_str(idx, f"pillars[{k}].body", pil.get("body", ""), 196)
+    for k, card in enumerate(ct.get("cards", [])):
+      check_str(idx, f"cards[{k}].title", card.get("title", ""), 34)
+      check_str(idx, f"cards[{k}].body", card.get("body") or card.get("desc", ""), 80)
+
+  missing_refs = sorted(cited_nums - ref_nums, key=int) if cited_nums else []
+  if missing_refs and ref_nums:
+    warnings.append({"type": "MISSING_REF_ENTRIES", "missing": missing_refs, "fix": "正文/脚注引用了编号，但末尾 references_grid 中缺少对应条目"})
+
+  rubric_coverage: list[dict[str, Any]] = []
+  if args.requirement and Path(args.requirement).exists():
+    req, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
+    all_text = json.dumps(blueprint, ensure_ascii=False)
+    for rp in req.get("rubric_points", []):
+      cleaned_rp = re.sub(r"(?:包含|结合|体现|以及|原文精神|的|或|与|和)", " ", rp)
+      tokens: list[str] = []
+      for seg in re.findall(r"[A-Za-z0-9]{2,}|[\u4e00-\u9fff]{2,}", cleaned_rp):
+        if seg.isascii() or len(seg) <= 3:
+          if seg not in tokens:
+            tokens.append(seg)
+        else:
+          for bg in (seg[i : i + 2] for i in range(len(seg) - 1)):
+            if bg not in tokens:
+              tokens.append(bg)
+      matched = sum(1 for tk in tokens if tk in all_text)
+      rubric_coverage.append({"rubric": rp, "token_hits": f"{matched}/{len(tokens)}", "likely_covered": matched > 0})
+
+  report = {
+      "valid": len(errors) == 0,
+      "slide_count": len(slides),
+      "json_repairs_applied": repairs,
+      "error_count": len(errors),
+      "warning_count": len(warnings),
+      "errors": errors,
+      "warnings": warnings,
+      "rubric_coverage": rubric_coverage,
+  }
+  write_json(report, Path(args.output))
+  if not report["valid"]:
+    sys.exit(1)
+
+
+# ==========================================================
+# Subcommand 5 & 6: build-pptx & patch-slide
+# ==========================================================
+def _load_build_inputs(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
+  bp, _ = load_json_tolerant(Path(args.blueprint), auto_fix=True)
+  req = None
+  if getattr(args, "requirement", None) and Path(args.requirement).exists():
+    req, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
+  tpl_id = getattr(args, "template", None) or bp.get("template_id") or (req or {}).get("template_id")
+  disc = (req or {}).get("discipline")
+  tpl = find_template(tpl_id, disc)
+  media = None
+  if getattr(args, "media", None) and Path(args.media).exists():
+    media, _ = load_json_tolerant(Path(args.media), auto_fix=True)
+  return bp, tpl, req, media
+
+
+def cmd_build_pptx(args: argparse.Namespace) -> None:
+  bp, tpl, req, media = _load_build_inputs(args)
+  res = render_engine.compile_deck_pptx(bp, tpl, req, Path(args.output), media)
+  print(f"Success! Built PPTX: {res['output']} ({res['slide_count']} slides, player={res['target_player']})")
+
+
+def cmd_patch_slide(args: argparse.Namespace) -> None:
+  bp, tpl, req, _ = _load_build_inputs(args)
+  res = render_engine.patch_single_slide_pptx(Path(args.pptx), bp, tpl, req, args.slide, Path(args.output))
+  print(f"Success! Patched slide {res['patched_slide']} -> {res['output']}")
+
+
+# ==========================================================
+# Subcommand 7: audit-pptx (6-Dimension Automated Auditing)
+# ==========================================================
+def _luminance(rgb_tuple: tuple[int, int, int]) -> float:
+  def ch(v: int) -> float:
+    s = v / 255.0
+    return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+  return 0.2126 * ch(rgb_tuple[0]) + 0.7152 * ch(rgb_tuple[1]) + 0.0722 * ch(rgb_tuple[2])
+
+
+def _contrast_ratio(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float:
+  l1, l2 = _luminance(c1), _luminance(c2)
+  hi, lo = max(l1, l2), min(l1, l2)
+  return (hi + 0.05) / (lo + 0.05)
+
+
+def cmd_audit_pptx(args: argparse.Namespace) -> None:
+  from pptx import Presentation
+
+  pptx_path = Path(args.pptx).resolve()
+  prs = Presentation(str(pptx_path))
+  blacklist = json.loads((REFS_DIR / "prompt_leak_blacklist.json").read_text(encoding="utf-8"))
+  leak_terms = blacklist.get("production_leak_terms", [])
+
+  req = None
+  if args.requirement and Path(args.requirement).exists():
+    req, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
+  bp = None
+  if args.blueprint and Path(args.blueprint).exists():
+    bp, _ = load_json_tolerant(Path(args.blueprint), auto_fix=True)
+
+  tpl_id = (bp or {}).get("template_id") or (req or {}).get("template_id")
+  tpl = find_template(tpl_id, (req or {}).get("discipline"))
+  target_player = (req or {}).get("target_player") or (bp or {}).get("target_player") or "office"
+
+  leaks: list[dict[str, Any]] = []
+  typos: list[dict[str, Any]] = []
+  small_fonts: list[dict[str, Any]] = []
+  missing_ea_fonts: list[dict[str, Any]] = []
+  wps_morph_hits: list[int] = []
+  geo_overflows: list[dict[str, Any]] = []
+  cited_nums: set[str] = set()
+  ref_nums: set[str] = set()
+  placeholders = ["TODO", "TBD", "Lorem ipsum", "待补充", "在此输入"]
+
+  def scan_shapes(shapes, sidx: int) -> None:
+    for sh in shapes:
+      if sh.shape_type == 6:
+        scan_shapes(sh.shapes, sidx)
+      elif sh.has_text_frame:
+        txt = sh.text_frame.text
+        if txt.strip():
+          if "<a:ea " not in sh._element.xml and "<a:ea>" not in sh._element.xml:
+            missing_ea_fonts.append({"slide": sidx, "shape": sh.name, "snippet": txt[:32]})
+          for lt in leak_terms:
+            if lt in txt:
+              leaks.append({"slide": sidx, "shape": sh.name, "term": lt, "snippet": txt[:60]})
+          for ph in placeholders:
+            if ph.lower() in txt.lower():
+              typos.append({"slide": sidx, "shape": sh.name, "issue": f"placeholder '{ph}'"})
+          for m in re.findall(r"\[(\d+)\]", txt):
+            cited_nums.add(m)
+            if sidx == len(prs.slides):
+              ref_nums.add(m)
+
+          # Font size & geometric overflow estimate (cross-platform fallback)
+          box_w_pt = sh.width / 12700.0
+          box_h_pt = sh.height / 12700.0
+          max_pt = 12.0
+          for p in sh.text_frame.paragraphs:
+            for r in p.runs:
+              if r.font.size is not None:
+                sz = r.font.size.pt
+                max_pt = max(max_pt, sz)
+                if sz < 10.0:
+                  small_fonts.append({"slide": sidx, "shape": sh.name, "pt": round(sz, 1)})
+          eff_chars_per_line = max(1.0, (box_w_pt - 6.0) / (max_pt * 1.02))
+          est_lines = 0
+          for raw_line in txt.splitlines() or [""]:
+            w_chars = sum(1.02 if ord(ch) > 127 else 0.54 for ch in raw_line)
+            est_lines += max(1, math.ceil(w_chars / eff_chars_per_line))
+          est_h_pt = est_lines * max_pt * 1.38
+          if est_h_pt > box_h_pt * 1.15 and box_h_pt > 8:
+            geo_overflows.append({
+                "slide": sidx,
+                "shape": sh.name,
+                "est_h_pt": round(est_h_pt, 1),
+                "box_h_pt": round(box_h_pt, 1),
+                "text": txt.replace("\n", " / ")[:48],
+            })
+
+  for si, sl in enumerate(prs.slides, 1):
+    scan_shapes(sl.shapes, si)
+    xml_str = sl._element.xml
+    if target_player == "wps" and "p159:morph" in xml_str:
+      wps_morph_hits.append(si)
+
+  # Contrast ratio check on template palette
+  c_light = _contrast_ratio(render_engine.hex_to_tuple(tpl["bg_light"]), render_engine.hex_to_tuple(tpl["ink_light"]))
+  c_dark = _contrast_ratio(render_engine.hex_to_tuple(tpl["bg_dark"]), render_engine.hex_to_tuple(tpl["ink_dark"]))
+
+  # Optional Windows PowerPoint COM real bounding-box audit + PNG export
+  com_result: dict[str, Any] = {"engine": "geometric_cross_platform", "ran": False}
+  if os.name == "nt" and not args.no_com:
+    ps1 = SCRIPTS_DIR / "win_ppt_com.ps1"
+    com_json = Path(args.output).parent / "_com_audit_raw.json"
+    render_dir = Path(args.output).parent / "_rendered_slides"
+    try:
+      proc = subprocess.run(
+          ["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ps1), "-Mode", "audit", "-PptxPath", str(pptx_path), "-OutJson", str(com_json), "-RenderDir", str(render_dir)],
+          capture_output=True, text=True, timeout=90, check=False,
+      )
+      if proc.returncode == 0 and com_json.exists():
+        com_data = json.loads(com_json.read_text(encoding="utf-8-sig"))
+        com_result = {
+            "engine": "powerpoint_com",
+            "ran": True,
+            "overflow_count": com_data.get("overflow_count", 0),
+            "overflows": com_data.get("overflows", []),
+            "tight_box_count": com_data.get("tight_count", 0),
+            "tight_boxes": com_data.get("tight_items", []),
+            "rendered_dir": str(render_dir),
+        }
+      else:
+        com_result["error"] = (proc.stderr or proc.stdout)[:400]
+    except Exception as e:
+      com_result["error"] = str(e)
+
+  overflow_total = com_result.get("overflow_count", len(geo_overflows)) if com_result.get("ran") else len(geo_overflows)
+  report = {
+      "passed": (len(leaks) == 0 and len(typos) == 0 and len(wps_morph_hits) == 0 and len(missing_ea_fonts) == 0 and overflow_total == 0),
+      "slide_count": len(prs.slides),
+      "leak_hits": len(leaks),
+      "leaks": leaks,
+      "typo_or_placeholder_hits": len(typos),
+      "typos": typos,
+      "missing_ea_font_count": len(missing_ea_fonts),
+      "missing_ea_fonts": missing_ea_fonts[:10],
+      "overflow_count": overflow_total,
+      "tight_box_count": com_result.get("tight_box_count", 0),
+      "geometric_overflows": geo_overflows,
+      "com_audit": com_result,
+      "small_font_hits": small_fonts,
+      "wps_morph_incompatibilities": wps_morph_hits,
+      "missing_references": sorted(cited_nums - ref_nums, key=int) if ref_nums else [],
+      "wcag_contrast": {"light_ratio": round(c_light, 2), "dark_ratio": round(c_dark, 2), "pass_aa": c_light >= 4.5 and c_dark >= 4.5},
+  }
+  write_json(report, Path(args.output))
+
+
+# ==========================================================
+# Subcommand 8: export-deliverables (HTML / Script / PDF / 16:9 & 9:16 Video)
+# ==========================================================
+def _export_speaker_script(blueprint: dict[str, Any], out_md: Path) -> str:
+  lines = [f"# {blueprint.get('deck_title', '汇报讲稿')}\n"]
+  total_sec = 0
+  for idx, s in enumerate(blueprint.get("slides", []), 1):
+    sp = s.get("speaker") or "主讲人"
+    notes = s.get("notes") or "（本页按要点简述核心结论）"
+    cjk_len = sum(1 for ch in notes if ord(ch) > 127) + max(1, len(re.findall(r"[A-Za-z0-9]+", notes)))
+    sec = max(12, int(round(cjk_len / (200.0 / 60.0))))
+    total_sec += sec
+    lines.append(f"## 第 {idx:02d} 页 · {s.get('section', '')} （主讲：{sp} ｜ 约 {sec} 秒）\n")
+    lines.append(f"{notes}\n\n【翻页】\n")
+  lines.insert(1, f"> 全篇预计总时长：**约 {total_sec // 60} 分 {total_sec % 60} 秒**（按中文约 200 字/分钟配速估算）\n\n---\n")
+  out_md.parent.mkdir(parents=True, exist_ok=True)
+  out_md.write_text("\n".join(lines), encoding="utf-8")
+  return str(out_md)
+
+
+def _find_ffmpeg() -> str | None:
+  exe = shutil.which("ffmpeg")
+  if exe:
+    return exe
+  try:
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+  except ImportError:
+    return None
+
+
+def cmd_export_deliverables(args: argparse.Namespace) -> None:
+  fmts = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
+  out_manifest = Path(args.output)
+  out_dir = out_manifest.parent
+  out_dir.mkdir(parents=True, exist_ok=True)
+
+  bp = None
+  tpl = load_templates()[0]
+  if args.blueprint and Path(args.blueprint).exists():
+    bp, _ = load_json_tolerant(Path(args.blueprint), auto_fix=True)
+    tpl = find_template(bp.get("template_id"))
+
+  exported: dict[str, Any] = {}
+  errors: dict[str, str] = {}
+
+  if "html" in fmts:
+    if not bp:
+      errors["html"] = "--blueprint is required for html export"
+    else:
+      exported["html"] = render_engine.build_standalone_html(bp, tpl, out_dir / "presentation_16x9.html")
+
+  if "script" in fmts:
+    if not bp:
+      errors["script"] = "--blueprint is required for script export"
+    else:
+      exported["script"] = _export_speaker_script(bp, out_dir / "speaker_script.md")
+
+  pptx_path = Path(args.pptx).resolve() if args.pptx else None
+  if "pdf" in fmts and pptx_path and pptx_path.exists():
+    pdf_out = out_dir / f"{pptx_path.stem}.pdf"
+    if os.name == "nt":
+      proc = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPTS_DIR / "win_ppt_com.ps1"), "-Mode", "export-pdf", "-PptxPath", str(pptx_path), "-OutFile", str(pdf_out)], capture_output=True, text=True, check=False)
+      if proc.returncode == 0 and pdf_out.exists():
+        exported["pdf"] = str(pdf_out)
+      else:
+        errors["pdf"] = (proc.stderr or proc.stdout)[:400]
+    else:
+      soffice = shutil.which("soffice") or shutil.which("libreoffice")
+      if soffice:
+        subprocess.run([soffice, "--headless", "--convert-to", "pdf", str(pptx_path), "--outdir", str(out_dir)], check=False)
+        if pdf_out.exists():
+          exported["pdf"] = str(pdf_out)
+      else:
+        errors["pdf"] = "Neither PowerPoint COM nor LibreOffice found."
+
+  if any(f in fmts for f in ("video_16x9", "video_9x16")) and pptx_path and pptx_path.exists():
+    ff = _find_ffmpeg()
+    if os.name != "nt":
+      errors["video"] = "Direct PPTX transition-to-60fps video capture requires Windows PowerPoint COM."
+    elif not ff:
+      errors["video"] = "ffmpeg not found (run with `uv run --with imageio-ffmpeg`)."
+    else:
+      raw_mp4 = out_dir / "_raw_master_1080p.mp4"
+      proc = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPTS_DIR / "win_ppt_com.ps1"), "-Mode", "export-video", "-PptxPath", str(pptx_path), "-OutFile", str(raw_mp4)], capture_output=True, text=True, check=False)
+      if proc.returncode != 0 or not raw_mp4.exists():
+        errors["video"] = (proc.stderr or proc.stdout)[:400]
+      else:
+        audio_inputs = ["-i", args.audio] if (args.audio and Path(args.audio).exists()) else ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
+        if "video_16x9" in fmts:
+          v16 = out_dir / f"{pptx_path.stem}_16x9_1080p.mp4"
+          cmd16 = [ff, "-y", "-i", str(raw_mp4), *audio_inputs, "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-r", "60", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(v16)]
+          subprocess.run(cmd16, capture_output=True, check=False)
+          if v16.exists():
+            exported["video_16x9"] = str(v16)
+        if "video_9x16" in fmts:
+          v9 = out_dir / f"{pptx_path.stem}_douyin_9x16.mp4"
+          cmd9 = [ff, "-y", "-i", str(raw_mp4), *audio_inputs, "-vf", "scale=1080:608:flags=lanczos,pad=1080:1920:0:656:color=0x080e0c", "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-r", "60", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(v9)]
+          subprocess.run(cmd9, capture_output=True, check=False)
+          if v9.exists():
+            exported["video_9x16"] = str(v9)
+
+  write_json({"exported": exported, "errors": errors}, out_manifest)
+
+
+def main() -> None:
+  parser = argparse.ArgumentParser(description="PPT — No AI Deterministic CLI")
+  sub = parser.add_subparsers(dest="command", required=True)
+
+  p_init = sub.add_parser("init-card", help="Create canonical requirement_card.json")
+  p_init.add_argument("--input", required=False, default="")
+  p_init.add_argument("--output", required=True)
+
+  p_tpl = sub.add_parser("list-templates", help="Filter 40 parameterized templates")
+  p_tpl.add_argument("--discipline", default="")
+  p_tpl.add_argument("--theme", default="")
+  p_tpl.add_argument("--query", default="")
+  p_tpl.add_argument("--gallery-out", default="")
+  p_tpl.add_argument("--output", required=True)
+
+  p_eff = sub.add_parser("list-effects", help="Filter 42 YouTube/web showstopper effects")
+  p_eff.add_argument("--category", default="")
+  p_eff.add_argument("--player", default="")
+  p_eff.add_argument("--query", default="")
+  p_eff.add_argument("--gallery-out", default="")
+  p_eff.add_argument("--output", required=True)
+
+  p_med = sub.add_parser("fetch-media", help="Fetch commercial-safe high-res photography")
+  p_med.add_argument("--query", required=True)
+  p_med.add_argument("--limit", type=int, default=5)
+  p_med.add_argument("--min-width", type=int, default=1200)
+  p_med.add_argument("--output", required=True)
+
+  p_val = sub.add_parser("validate-blueprint", help="Validate & auto-fix slides_blueprint.json")
+  p_val.add_argument("--blueprint", required=True)
+  p_val.add_argument("--requirement", default="")
+  p_val.add_argument("--auto-fix", action="store_true")
+  p_val.add_argument("--output", required=True)
+
+  p_bld = sub.add_parser("build-pptx", help="Compile deterministic 1920x1080 PPTX")
+  p_bld.add_argument("--blueprint", required=True)
+  p_bld.add_argument("--requirement", default="")
+  p_bld.add_argument("--template", default="")
+  p_bld.add_argument("--media", default="")
+  p_bld.add_argument("--output", required=True)
+
+  p_pat = sub.add_parser("patch-slide", help="Hot-patch a single slide in existing PPTX")
+  p_pat.add_argument("--pptx", required=True)
+  p_pat.add_argument("--blueprint", required=True)
+  p_pat.add_argument("--requirement", default="")
+  p_pat.add_argument("--template", default="")
+  p_pat.add_argument("--slide", type=int, required=True)
+  p_pat.add_argument("--output", required=True)
+
+  p_aud = sub.add_parser("audit-pptx", help="6-dimension PPTX inspection")
+  p_aud.add_argument("--pptx", required=True)
+  p_aud.add_argument("--blueprint", default="")
+  p_aud.add_argument("--requirement", default="")
+  p_aud.add_argument("--no-com", action="store_true")
+  p_aud.add_argument("--output", required=True)
+
+  p_exp = sub.add_parser("export-deliverables", help="Export HTML, script, PDF, and 60fps MP4")
+  p_exp.add_argument("--pptx", default="")
+  p_exp.add_argument("--blueprint", default="")
+  p_exp.add_argument("--formats", required=True)
+  p_exp.add_argument("--audio", default="")
+  p_exp.add_argument("--output", required=True)
+
+  args = parser.parse_args()
+  dispatch = {
+      "init-card": cmd_init_card,
+      "list-templates": cmd_list_templates,
+      "list-effects": cmd_list_effects,
+      "fetch-media": cmd_fetch_media,
+      "validate-blueprint": cmd_validate_blueprint,
+      "build-pptx": cmd_build_pptx,
+      "patch-slide": cmd_patch_slide,
+      "audit-pptx": cmd_audit_pptx,
+      "export-deliverables": cmd_export_deliverables,
+  }
+  dispatch[args.command](args)
+
+
+if __name__ == "__main__":
+  main()
