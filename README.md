@@ -87,8 +87,8 @@ ppt-no-ai/
 │   ├── question_banks.md               # 8 / 15 / 28 题分轮选择题库与一键默认规则
 │   ├── register_profiles.md            # 8 大语境写作规范与 ❌反例 / ✅正例黄金样本
 │   ├── templates_40.json               # 40 套参数化主题色板、OFL 字体与转场配对库
-│   ├── effects_42.json                 # 42 个 YouTube/设计界高阶炫技特效（结构化可查询配置）
-│   ├── effects_42.md                   # 42 个炫技特效制作心法、适用版式与 WPS 降级指南
+│   ├── effects_50.json                 # 50 个 5 阶段带护栏随机特效（零 RGB 错位 · 含 16 项绘画艺术）
+│   ├── effects_50.md                   # 50 个五段式智能抽签特效手册
 │   ├── archetypes_12.md                # 12 种黄金版式 JSON Schema 与字数槽位上限
 │   └── prompt_leak_blacklist.json      # 制作提示词穿帮拦截库与合规红线词典
 └── examples/

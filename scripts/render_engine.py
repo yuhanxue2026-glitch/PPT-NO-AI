@@ -24,74 +24,98 @@ except ImportError:
 
 PX_TO_EMU = 6350  # 1920 * 6350 = 12,192,000 EMU (13.333 in wide)
 
-EFFECT_PACK_PRESETS: dict[str, list[str]] = {
-    "editorial-east": ["20-brush-calligraphy-mask", "05-fan-card-relay", "13-moving-spotlight-veil", "27-film-noir-grain", "34-trigger-stage-deduction", "38-progress-ribbon-sync", "42-gif-luminous-finale"],
-    "neo-guochao": ["20-brush-calligraphy-mask", "26-fluid-mesh-gradient", "40-curtain-doors-split", "05-fan-card-relay", "31-dark-light-toggle", "38-progress-ribbon-sync", "42-gif-luminous-finale"],
-    "cyber-tech": ["22-neon-outline-glow", "21-rgb-glitch-offset", "41-hud-radar-scanline", "25-frosted-glassmorphism", "26-fluid-mesh-gradient", "31-dark-light-toggle", "38-progress-ribbon-sync"],
-    "cinematic": ["29-cinematic-letterbox", "26-fluid-mesh-gradient", "04-multi-layer-parallax", "13-moving-spotlight-veil", "39-camera-shutter-iris", "40-curtain-doors-split", "42-gif-luminous-finale"],
-    "swiss-minimal": ["38-progress-ribbon-sync", "02-infinite-canvas-pan", "25-frosted-glassmorphism", "31-dark-light-toggle", "40-curtain-doors-split"],
-    "journal-clean": ["38-progress-ribbon-sync", "27-film-noir-grain", "34-trigger-stage-deduction", "02-infinite-canvas-pan"],
-    "film-documentary": ["29-cinematic-letterbox", "27-film-noir-grain", "36-polaroid-scatter-deal", "39-camera-shutter-iris", "13-moving-spotlight-veil"],
-    "morandi-soft": ["26-fluid-mesh-gradient", "25-frosted-glassmorphism", "12-origami-panel-fold", "36-polaroid-scatter-deal", "38-progress-ribbon-sync"],
-    "startup-pitch": ["26-fluid-mesh-gradient", "31-dark-light-toggle", "41-hud-radar-scanline", "37-morph-number-counter", "40-curtain-doors-split", "42-gif-luminous-finale"],
-    "global-keynote": ["29-cinematic-letterbox", "26-fluid-mesh-gradient", "31-dark-light-toggle", "39-camera-shutter-iris", "38-progress-ribbon-sync", "42-gif-luminous-finale"],
-    "interactive-lab": ["31-dark-light-toggle", "32-accordion-expand-panel", "34-trigger-stage-deduction", "37-morph-number-counter", "38-progress-ribbon-sync"],
-    "wps-safe": ["20-brush-calligraphy-mask", "25-frosted-glassmorphism", "26-fluid-mesh-gradient", "27-film-noir-grain", "38-progress-ribbon-sync", "40-curtain-doors-split", "42-gif-luminous-finale"],
+STAGE_EFFECT_POOLS: dict[str, list[str]] = {
+    "opening": [
+        "01-curtain-doors-split", "02-cinematic-letterbox", "03-brush-calligraphy-mask",
+        "04-xuan-paper-fiber", "05-ink-wash-vignette", "06-fluid-mesh-gradient",
+        "07-gold-foil-filigree", "08-impressionist-bokeh", "09-celadon-mountain-ridge",
+        "10-museum-mat-frame",
+    ],
+    "setup": [
+        "11-infinite-canvas-pan", "12-progress-ribbon-sync", "13-film-noir-grain",
+        "14-watercolor-wash", "15-gongbi-ruled-border", "16-scroll-marquee-reel",
+        "17-torn-paper-collage", "18-bento-grid-mosaic", "19-accordion-expand-panel",
+        "20-oil-canvas-weave",
+    ],
+    "development": [
+        "21-frosted-glassmorphism", "22-origami-panel-fold", "23-polaroid-scatter-deal",
+        "24-woodblock-print-frame", "25-cinnabar-seal-accent", "26-multi-layer-parallax",
+        "27-duotone-palette-shift", "28-text-subject-interweave", "29-color-crop-magnifier",
+        "30-phone-screen-scroll",
+    ],
+    "climax": [
+        "31-dark-light-toggle", "32-fan-card-relay", "33-moving-spotlight-veil",
+        "34-camera-shutter-iris", "35-trigger-stage-deduction", "36-dunhuang-mineral-halo",
+        "37-chiaroscuro-spotlight", "38-bang-morph-pair", "39-zoom-into-detail",
+        "40-3d-flip-card",
+    ],
+    "ending": [
+        "41-gif-luminous-finale", "42-ink-calligraphy-seal", "43-morph-number-counter",
+        "44-3d-model-turntable", "45-double-exposure-silhouette", "46-ink-splash-expand",
+        "47-word-fragment-assemble", "48-video-in-text-knockout", "49-typewriter-char-reveal",
+        "50-hud-radar-scanline",
+    ],
 }
 
-FAMILY_DEFAULT_PACK: dict[str, str] = {
-    "eastern-civic": "editorial-east",
-    "silicon-tech": "cyber-tech",
-    "swiss-business": "swiss-minimal",
-    "journal-academic": "journal-clean",
-    "documentary-photo": "film-documentary",
-    "morandi-aesthetic": "morandi-soft",
-    "pitch-competition": "startup-pitch",
-    "global-elite": "global-keynote",
-}
+WPS_UNSAFE_IDS = {"19-accordion-expand-panel", "26-multi-layer-parallax", "29-color-crop-magnifier", "30-phone-screen-scroll", "38-bang-morph-pair", "40-3d-flip-card", "44-3d-model-turntable", "47-word-fragment-assemble"}
+PLAYFUL_IDS = {"08-impressionist-bokeh", "27-duotone-palette-shift", "47-word-fragment-assemble", "48-video-in-text-knockout", "50-hud-radar-scanline"}
+
+
+def slide_narrative_stage(idx: int, total: int, arch: str) -> str:
+  """Map a slide into one of 5 narrative stages: opening, setup, development, climax, ending."""
+  if idx == 0 or arch == "cover_cutout":
+    return "opening"
+  if idx >= max(1, total - 2) or arch in ("gif_ending", "references_grid"):
+    return "ending"
+  if arch in ("fan_overview", "fan_chart_relay", "spotlight_steps", "wave_bridge", "timeline_sequence"):
+    return "climax"
+  if idx <= max(1, int(total * 0.3)):
+    return "setup"
+  return "development"
+
+
+def pick_stage_random_effects(
+    idx: int,
+    total: int,
+    arch: str,
+    dark: bool,
+    blueprint: dict[str, Any],
+    req_card: dict[str, Any] | None,
+    is_wps: bool,
+    rng: random.Random,
+) -> set[str]:
+  """Auto-draw 1-2 guarded effects from the slide's 10-item stage pool (AI spends 0 tokens)."""
+  sdata = blueprint.get("slides", [])[idx]
+  explicit = set(str(x) for x in (sdata.get("effects") or []))
+  if explicit:
+    return explicit
+  stage = slide_narrative_stage(idx, total, arch)
+  pool = list(STAGE_EFFECT_POOLS[stage])
+  reg = ((req_card or {}).get("register") or blueprint.get("register") or "").lower()
+  serious = any(k in reg for k in ("party", "civic", "academic", "thesis", "formal"))
+  if is_wps:
+    pool = [e for e in pool if e not in WPS_UNSAFE_IDS]
+  if serious:
+    pool = [e for e in pool if e not in PLAYFUL_IDS]
+  chosen = set(rng.sample(pool, k=min(2, len(pool))))
+  if stage in ("setup", "development", "climax"):
+    chosen.add("12-progress-ribbon-sync")
+  return chosen
 
 
 def resolve_slide_effects(sdata: dict[str, Any], blueprint: dict[str, Any], req_card: dict[str, Any] | None, template: dict[str, Any] | None = None) -> set[str]:
-  """Merge deck/requirement effect_pack with slide-level effects; auto-pair by template family."""
-  active: set[str] = set()
-  pack = sdata.get("effect_pack") or blueprint.get("effect_pack") or (req_card or {}).get("effect_pack")
-  if not pack and template:
-    pack = FAMILY_DEFAULT_PACK.get(template.get("family", ""), "editorial-east")
-  if pack and pack in EFFECT_PACK_PRESETS:
-    active.update(EFFECT_PACK_PRESETS[pack])
-  for eff in (req_card or {}).get("selected_effects", []) or []:
-    active.add(str(eff))
-  for eff in blueprint.get("effects", []) or []:
-    active.add(str(eff))
-  for eff in sdata.get("effects", []) or []:
-    active.add(str(eff))
-  return active
+  """Backward-compatible single-slide effect resolver."""
+  active = {str(x) for x in (sdata.get("effects") or blueprint.get("effects") or (req_card or {}).get("selected_effects") or [])}
+  if active:
+    return active
+  return set(STAGE_EFFECT_POOLS["opening"][:2])
 
 
 def choreograph_slide_effects(idx: int, total: int, arch: str, dark: bool, base_effs: set[str]) -> set[str]:
-  """Vary effects dynamically by slide narrative role so decks feel designed, never mechanical."""
+  """Keep bibliography/cover crisp regardless of drawn stage effects."""
   effs = set(base_effs)
-  # 1. Cover: keep cinematic opener clean (no HUD clutter or neon box)
-  if idx == 0 or arch == "cover_cutout":
-    effs.discard("41-hud-radar-scanline")
-    effs.discard("22-neon-outline-glow")
-    effs.discard("21-rgb-glitch-offset")
-    effs.discard("31-dark-light-toggle")
-    return effs
-  # 2. References & ending: keep academic bibliography crisp and uncluttered
-  if arch in ("references_grid", "gif_ending"):
-    for noisy in ("41-hud-radar-scanline", "22-neon-outline-glow", "21-rgb-glitch-offset", "29-cinematic-letterbox"):
-      effs.discard(noisy)
-    return effs
-  # 3. Light/data/timeline slides: keep readable, fire glitch/neon/HUD only on dark climax slides
-  if not dark or arch in ("scroll_timeline", "split_compare", "three_pillars", "timeline_sequence"):
-    effs.discard("22-neon-outline-glow")
-    effs.discard("21-rgb-glitch-offset")
-    if arch not in ("fan_chart_relay", "spotlight_steps"):
-      effs.discard("41-hud-radar-scanline")
-  # 4. Letterbox reserved for cover/spotlight/ending beats rather than every body slide
-  if arch not in ("cover_cutout", "spotlight_steps", "wave_bridge", "gif_ending"):
-    effs.discard("29-cinematic-letterbox")
+  if arch == "references_grid":
+    return {"12-progress-ribbon-sync"}
   return effs
 
 
@@ -232,8 +256,9 @@ def render_bg_atmosphere(
     film_grain: bool = False,
     acc_hex: str = "",
     sec_hex: str = "",
+    art_style: str = "",
 ) -> str:
-  """Render veiled 1920x1080 background JPEG with optional fluid mesh aura & film grain."""
+  """Render veiled 1920x1080 background JPEG with optional fine-art painting textures & grain."""
   if not PIL_OK:
     return ""
   w, h = 1920, 1080
@@ -259,7 +284,36 @@ def render_bg_atmosphere(
     ad.ellipse((200, 260, 640, 640), fill=(ar, ag, ab, al // 2))
     aura = aura.filter(ImageFilter.GaussianBlur(radius=90)).resize((w, h), Image.Resampling.BILINEAR)
     base = Image.alpha_composite(base, aura)
-  if film_grain:
+  if art_style and acc_hex and sec_hex:
+    ar, ag, ab = hex_to_tuple(acc_hex)
+    sr, sg, sb = hex_to_tuple(sec_hex)
+    art = Image.new("RGBA", (w // 2, h // 2), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(art)
+    rng = random.Random(hash(art_style) & 0xFFFF)
+    if art_style == "xuan-paper":
+      for _ in range(180):
+        x0 = rng.randint(0, w // 2)
+        y0 = rng.randint(0, h // 2)
+        dr.line([(x0, y0), (x0 + rng.randint(18, 65), y0 + rng.randint(-3, 3))], fill=(ar, ag, ab, 14), width=1)
+    elif art_style in ("ink-wash", "chiaroscuro"):
+      ink_c = (10, 14, 12, 34) if not is_dark else (0, 0, 0, 68)
+      dr.ellipse((-180, -140, 360, 260), fill=ink_c)
+      dr.ellipse((620, 280, 1140, 680), fill=ink_c)
+      art = art.filter(ImageFilter.GaussianBlur(radius=75))
+    elif art_style in ("watercolor", "impressionist", "dunhuang-halo"):
+      pts = [(rng.randint(0, w // 2), rng.randint(0, h // 2), rng.randint(60, 190)) for _ in range(7)]
+      for idx_p, (px0, py0, rad) in enumerate(pts):
+        col = (ar, ag, ab, 24) if idx_p % 2 == 0 else (sr, sg, sb, 22)
+        dr.ellipse((px0 - rad, py0 - rad, px0 + rad, py0 + rad), fill=col)
+      art = art.filter(ImageFilter.GaussianBlur(radius=65))
+    elif art_style == "oil-canvas":
+      col = (255, 255, 255, 8) if is_dark else (80, 70, 55, 9)
+      for x0 in range(0, w // 2, 12):
+        dr.line([(x0, 0), (x0, h // 2)], fill=col, width=1)
+      for y0 in range(0, h // 2, 12):
+        dr.line([(0, y0), (w // 2, y0)], fill=col, width=1)
+    base = Image.alpha_composite(base, art.resize((w, h), Image.Resampling.BILINEAR))
+  if film_grain or art_style == "xuan-paper":
     tile = _get_grain_tile()
     if tile is not None:
       grain = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -593,55 +647,40 @@ def render_template_gallery(templates: list[dict[str, Any]], out_path: Path) -> 
 
 
 def render_effects_gallery(effects: list[dict[str, Any]], out_path: Path) -> str:
-  """Render 6x7 showcase contact sheet for the 42 curated YouTube/web PowerPoint effects."""
+  """Render 5x10 showcase contact sheet for the 50 5-stage artistic & motion effects."""
   if not PIL_OK:
     return ""
-  cols = 6
+  cols = 5
   rows = math.ceil(len(effects) / cols)
-  cw, ch, pad = 276, 118, 12
+  cw, ch, pad = 292, 108, 12
   w = cols * cw + (cols + 1) * pad
   h = 74 + rows * ch + (rows + 1) * pad
-  img = Image.new("RGB", (w, h), (13, 17, 23))
+  img = Image.new("RGB", (w, h), (16, 19, 22))
   draw = ImageDraw.Draw(img)
   f_hdr = _load_pil_font(22, "Noto Sans SC")
   f_id = _load_pil_font(12, "Consolas")
   f_nm = _load_pil_font(15, "Noto Sans SC")
   f_sub = _load_pil_font(11.5, "Noto Sans SC")
-  draw.text((pad, 22), f"PPT — No AI · {len(effects)} High-Craft Effects Gallery (Office Morph + WPS Fallback)", fill=(240, 246, 252), font=f_hdr)
+  draw.text((pad, 22), f"PPT — No AI · {len(effects)} 5-Stage Auto-Drawn Effects (Art & Painting Enhanced, 0 RGB)", fill=(242, 244, 243), font=f_hdr)
 
+  stage_labels = {"opening": "① 开场", "setup": "② 铺垫", "development": "③ 展开", "climax": "④ 高潮", "ending": "⑤ 结尾"}
   for idx, e in enumerate(effects):
     col_i = idx % cols
     row_i = idx // cols
     x = pad + col_i * (cw + pad)
     y = 74 + pad + row_i * (ch + pad)
     acc = hex_to_tuple(e.get("accent", "#38BDF8"))
-    draw.rectangle((x, y, x + cw, y + ch), fill=(22, 27, 34), outline=(48, 54, 61), width=1)
+    draw.rectangle((x, y, x + cw, y + ch), fill=(24, 29, 34), outline=(52, 58, 66), width=1)
     draw.rectangle((x, y, x + 5, y + ch), fill=acc)
-    # Miniature category visual emblem on top-right
-    cat = e.get("category", "")
-    mx, my = x + cw - 34, y + 24
-    if cat == "morph-motion":
-      draw.ellipse((mx - 10, my - 6, mx + 2, my + 6), outline=acc, width=2)
-      draw.ellipse((mx + 2, my - 6, mx + 14, my + 6), fill=acc)
-    elif cat == "depth-3d":
-      draw.polygon([(mx, my - 10), (mx + 12, my - 4), (mx + 12, my + 8), (mx, my + 12), (mx - 12, my + 8), (mx - 12, my - 4)], outline=acc)
-    elif cat == "mask-optical":
-      draw.rectangle((mx - 11, my - 8, mx + 11, my + 8), outline=(90, 98, 108), width=1)
-      draw.ellipse((mx - 6, my - 6, mx + 6, my + 6), fill=acc)
-    elif cat == "kinetic-type":
-      draw.text((mx - 8, my - 10), "Aa", fill=acc, font=f_id)
-    elif cat == "ui-material":
-      draw.rounded_rectangle((mx - 12, my - 8, mx + 12, my + 8), radius=4, fill=(acc[0], acc[1], acc[2]), outline=(220, 230, 240))
-    elif cat == "interactive-trigger":
-      draw.rounded_rectangle((mx - 13, my - 7, mx + 13, my + 7), radius=7, outline=acc, width=2)
-      draw.ellipse((mx + 1, my - 4, mx + 9, my + 4), fill=acc)
-    else:
-      draw.line([(mx - 11, my + 6), (mx - 3, my - 2), (mx + 4, my + 2), (mx + 12, my - 8)], fill=acc, width=2)
-
-    draw.text((x + 14, y + 14), f"#{int(e.get('num', idx + 1)):02d}  {e.get('id', '')[:22]}", fill=acc, font=f_id)
-    draw.text((x + 14, y + 38), str(e.get("name_zh", ""))[:13], fill=(240, 246, 252), font=f_nm)
-    draw.text((x + 14, y + 66), str(e.get("name_en", ""))[:28], fill=(139, 148, 158), font=f_id)
-    draw.text((x + 14, y + 90), f"{e.get('category_zh', '')[:10]} · ★{e.get('wow_score', 5)}", fill=(177, 186, 196), font=f_sub)
+    if e.get("painting"):
+      draw.ellipse((x + cw - 28, y + 14, x + cw - 12, y + 30), outline=acc, width=2)
+      draw.ellipse((x + cw - 22, y + 20, x + cw - 18, y + 24), fill=acc)
+    draw.text((x + 14, y + 12), f"#{int(e.get('num', idx + 1)):02d}  {e.get('id', '')[:23]}", fill=acc, font=f_id)
+    draw.text((x + 14, y + 36), str(e.get("name_zh", ""))[:13], fill=(244, 245, 244), font=f_nm)
+    draw.text((x + 14, y + 64), str(e.get("name_en", ""))[:29], fill=(148, 156, 166), font=f_id)
+    st_zh = stage_labels.get(e.get("stage", ""), e.get("stage", ""))
+    tag_art = " · 绘画艺术" if e.get("painting") else ""
+    draw.text((x + 14, y + 84), f"{st_zh}{tag_art}", fill=(182, 190, 198), font=f_sub)
 
   out_path.parent.mkdir(parents=True, exist_ok=True)
   img.save(out_path, "PNG")
@@ -790,16 +829,30 @@ def _render_slide_into(
 
   def render_chrome(slide_obj, c: dict[str, Any], sec_txt: str, foot: str, bg_img: str | None, is_d: bool, draw_bg: bool = True):
     if draw_bg:
+      art_style = ""
+      for aid, astyle in [
+          ("04-xuan-paper-fiber", "xuan-paper"),
+          ("05-ink-wash-vignette", "ink-wash"),
+          ("14-watercolor-wash", "watercolor"),
+          ("20-oil-canvas-weave", "oil-canvas"),
+          ("08-impressionist-bokeh", "impressionist"),
+          ("36-dunhuang-mineral-halo", "dunhuang-halo"),
+          ("37-chiaroscuro-spotlight", "chiaroscuro"),
+      ]:
+        if aid in effs:
+          art_style = astyle
+          break
       bg_out = asset_dir / f"bg_{pg:02d}_{'d' if is_d else 'l'}.jpg"
       made_bg = render_bg_atmosphere(
           bg_img,
           bg_out,
           c["bg_hx"],
           is_d,
-          mesh_aura=("26-fluid-mesh-gradient" in effs),
-          film_grain=("27-film-noir-grain" in effs),
+          mesh_aura=("06-fluid-mesh-gradient" in effs),
+          film_grain=("13-film-noir-grain" in effs),
           acc_hex=c["acc_hx"],
           sec_hex=c["sec_hx"],
+          art_style=art_style,
       )
       if made_bg and Path(made_bg).exists():
         slide_obj.shapes.add_picture(made_bg, px(0), px(0), px(1920), px(1080))
@@ -818,7 +871,7 @@ def _render_slide_into(
       knob.fill.solid(); knob.fill.fore_color.rgb = c["acc"]; knob.line.fill.background(); knob.name = "!!theme_toggle_knob"
     add_tb(slide_obj, 1660, 18, 180, 48, f"{pg:02d} / {total:02d}", pt=12, col=c["muted"], font=template["font_mono"], bold=True, align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE)
     add_rect(slide_obj, 80, 78, 1760, 1.5, fill=c["line"])
-    ribbon_w = max(120, int(1760 * (pg / max(1, total)))) if "38-progress-ribbon-sync" in effs else 260
+    ribbon_w = max(120, int(1760 * (pg / max(1, total)))) if "12-progress-ribbon-sync" in effs else 260
     add_rect(slide_obj, 80, 77, ribbon_w, 3, fill=c["acc"], name="!!progress_ribbon")
     add_rect(slide_obj, 80, 996, 1760, 1.5, fill=c["line"])
     add_tb(slide_obj, 80, 1006, 1760, 62, foot, pt=10.5, col=c["muted"], valign=MSO_ANCHOR.MIDDLE)
@@ -1103,28 +1156,39 @@ def _render_slide_into(
       add_rect(sl, 96, ry + step_y - 6, 1728, 1, fill=c["line"])
       add_tb(sl, 96, ry + 4, 1728, step_y - 12, f"{it.get('num', '')}  {it.get('citation', '')}", pt=13 if len(items) <= 7 else 11.5, col=c["ink"], valign=MSO_ANCHOR.MIDDLE, ls=1.36)
 
-  # Apply opt-in visual & transition overlays from the 42-effect library (zero text overflow)
-  if "29-cinematic-letterbox" in effs:
+  # Apply 5-stage artistic & transition overlays (0 RGB glitch, zero text overflow)
+  if "02-cinematic-letterbox" in effs:
     bar_col = RGBColor(0x06, 0x08, 0x07)
     add_rect(sl, 0, 0, 1920, 8, fill=bar_col)
     add_rect(sl, 0, 1072, 1920, 8, fill=bar_col)
-  if "21-rgb-glitch-offset" in effs:
-    add_rect(sl, 80, 74, 240, 2, fill=RGBColor(0x22, 0xD3, 0xEE))
-    add_rect(sl, 92, 81, 240, 2, fill=RGBColor(0xF4, 0x3F, 0x5E))
-  if "22-neon-outline-glow" in effs and dark:
-    add_rect(sl, 72, 86, 1776, 904, fill=None, border=c["acc"], border_pt=1.8)
-  if "41-hud-radar-scanline" in effs:
+  if "07-gold-foil-filigree" in effs:
+    gold = RGBColor(0xC5, 0x9B, 0x27)
+    add_rect(sl, 62, 84, 1796, 908, fill=None, border=gold, border_pt=1.2)
+    add_rect(sl, 70, 92, 1780, 892, fill=None, border=gold, border_pt=0.6)
+  if "10-museum-mat-frame" in effs:
+    add_rect(sl, 58, 84, 1804, 908, fill=None, border=c["line"], border_pt=2.0)
+  if "24-woodblock-print-frame" in effs:
+    add_rect(sl, 60, 86, 1800, 904, fill=None, border=c["ink"], border_pt=2.5)
+    add_rect(sl, 68, 94, 1784, 888, fill=None, border=c["acc"], border_pt=0.8)
+  if "15-gongbi-ruled-border" in effs or "50-hud-radar-scanline" in effs:
     for hx, hy, sx, sy in [(68, 90, 1, 1), (1852, 90, -1, 1), (68, 984, 1, -1), (1852, 984, -1, -1)]:
       add_rect(sl, hx if sx > 0 else hx - 26, hy, 26, 2, fill=c["acc"])
       add_rect(sl, hx, hy if sy > 0 else hy - 26, 2, 26, fill=c["acc"])
+  if "09-celadon-mountain-ridge" in effs and arch not in ("gif_ending", "references_grid"):
+    add_rect(sl, 0, 976, 1920, 20, fill=c["acc"], alpha=16)
+    add_rect(sl, 0, 986, 1280, 10, fill=c["sec"], alpha=14)
+  if ("25-cinnabar-seal-accent" in effs or "42-ink-calligraphy-seal" in effs) and arch not in ("cover_cutout", "gif_ending"):
+    vermilion = RGBColor(0xB9, 0x1C, 0x1C)
+    add_rect(sl, 1812, 946, 28, 28, fill=None, border=vermilion, border_pt=1.8)
+    add_rect(sl, 1818, 952, 16, 16, fill=vermilion, alpha=75)
   if arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence", "gif_ending"):
-    if "40-curtain-doors-split" in effs and arch == "cover_cutout":
+    if "01-curtain-doors-split" in effs and arch == "cover_cutout":
       set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:split orient="vert" inout="out"/></p:transition>')
-    elif "39-camera-shutter-iris" in effs and pg % 3 == 0:
+    elif "34-camera-shutter-iris" in effs and pg % 3 == 0:
       set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:wheel spokes="8"/></p:transition>')
-    elif "12-origami-panel-fold" in effs and pg % 4 == 0:
+    elif "22-origami-panel-fold" in effs and pg % 4 == 0:
       set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:blinds dir="vert"/></p:transition>')
-    elif "02-infinite-canvas-pan" in effs and arch == "scroll_timeline":
+    elif "11-infinite-canvas-pan" in effs and arch == "scroll_timeline":
       set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:push dir="r"/></p:transition>')
 
 
@@ -1150,11 +1214,13 @@ def compile_deck_pptx(blueprint: dict[str, Any], template: dict[str, Any], req_c
   slides_data = blueprint.get("slides", [])
   total = len(slides_data)
   editable_titles = bool((req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
+  seed_val = (req_card or {}).get("effect_seed") or blueprint.get("effect_seed")
+  rng = random.Random(seed_val) if seed_val is not None else random.Random()
   for idx, sdata in enumerate(slides_data):
     sl = prs.slides.add_slide(blank)
     arch = sdata.get("archetype", "three_pillars")
     dark = (sdata.get("theme") or template.get("default_theme", "light")) == "dark"
-    base_effs = resolve_slide_effects(sdata, blueprint, req_card, template)
+    base_effs = pick_stage_random_effects(idx, total, arch, dark, blueprint, req_card, is_wps, rng)
     effs = choreograph_slide_effects(idx, total, arch, dark, base_effs)
     slide_edit = bool(sdata.get("editable_titles", editable_titles))
     _render_slide_into(sl, idx, total, sdata, template, asset_dir, is_wps, credits if idx == total - 1 else None, active_effects=effs, editable_titles=slide_edit)
@@ -1188,7 +1254,8 @@ def patch_single_slide_pptx(pptx_path: Path, blueprint: dict[str, Any], template
   sdata = slides_data[slide_num - 1]
   arch = sdata.get("archetype", "three_pillars")
   dark = (sdata.get("theme") or template.get("default_theme", "light")) == "dark"
-  effs = choreograph_slide_effects(slide_num - 1, len(slides_data), arch, dark, resolve_slide_effects(sdata, blueprint, req_card, template))
+  rng = random.Random()
+  effs = choreograph_slide_effects(slide_num - 1, len(slides_data), arch, dark, pick_stage_random_effects(slide_num - 1, len(slides_data), arch, dark, blueprint, req_card, is_wps, rng))
   editable_titles = bool(sdata.get("editable_titles") or (req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
   _render_slide_into(sl, slide_num - 1, len(slides_data), sdata, template, asset_dir, is_wps, active_effects=effs, editable_titles=editable_titles)
   prs.save(str(out_pptx))

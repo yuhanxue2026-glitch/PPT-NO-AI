@@ -176,20 +176,11 @@ def load_templates() -> list[dict[str, Any]]:
 
 
 def load_effects() -> list[dict[str, Any]]:
-  return json.loads((REFS_DIR / "effects_42.json").read_text(encoding="utf-8"))
+  return json.loads((REFS_DIR / "effects_50.json").read_text(encoding="utf-8"))
 
 
 def recommend_effect_pack(discipline: str, target_player: str) -> str:
-  if target_player.lower() == "wps":
-    return "wps-safe"
-  d = (discipline or "").lower()
-  if d in ("tech", "cs", "ai", "engineering"):
-    return "cyber-tech"
-  if d in ("business", "defense", "research"):
-    return "interactive-lab"
-  if d in ("design", "media", "film"):
-    return "cinematic"
-  return "editorial-east"
+  return "stage-random-wps" if target_player.lower() == "wps" else "stage-random-auto"
 
 
 def find_template(tpl_id: str | None, discipline: str | None = None, seed_text: str = "") -> dict[str, Any]:
@@ -232,7 +223,7 @@ def cmd_init_card(args: argparse.Namespace) -> None:
       "template_id": auto_tpl,
       "target_player": target_player,
       "effect_pack": effect_pack,
-      "selected_effects": inp.get("selected_effects", render_engine.EFFECT_PACK_PRESETS.get(effect_pack, [])),
+      "selected_effects": inp.get("selected_effects", []),
       "citation_style": inp.get("citation_style", "GB/T 7714"),
       "group_members": inp.get("group_members", []),
       "rubric_points": inp.get("rubric_points", []),
@@ -278,25 +269,26 @@ def cmd_list_templates(args: argparse.Namespace) -> None:
 def cmd_list_effects(args: argparse.Namespace) -> None:
   effects = load_effects()
   filtered = effects
-  if args.category:
-    clow = args.category.lower()
-    filtered = [e for e in filtered if clow in e.get("category", "").lower() or clow in e.get("category_zh", "").lower()]
+  stage_arg = getattr(args, "stage", "") or args.category
+  if stage_arg:
+    clow = stage_arg.lower()
+    filtered = [e for e in filtered if clow in e.get("stage", "").lower()]
   if args.player and args.player.lower() == "wps":
-    filtered = [e for e in filtered if ("全" in e.get("wps_fallback", "") or "原生" in e.get("wps_fallback", "") or "降级" in e.get("wps_fallback", "") or "兼容" in e.get("wps_fallback", ""))]
+    filtered = [e for e in filtered if e.get("wps_safe", True)]
   if args.query:
     qlow = args.query.lower()
-    filtered = [e for e in filtered if qlow in (e["id"] + e["name_zh"] + e["name_en"] + e["recipe"]).lower()]
+    filtered = [e for e in filtered if qlow in (e["id"] + e["name_zh"] + e["name_en"] + e.get("stage", "")).lower()]
 
   gallery_path = ""
   if args.gallery_out:
     gallery_path = render_engine.render_effects_gallery(filtered or effects, Path(args.gallery_out))
 
   if getattr(args, "compact", False):
-    compact_effs = [{"id": e["id"], "name": e["name_zh"], "cat": e["category"]} for e in filtered[:10]]
+    compact_effs = [{"id": e["id"], "name": e["name_zh"], "stage": e.get("stage", "")} for e in filtered[:10]]
     res = {
         "total_available": len(effects),
         "matched_count": len(filtered),
-        "preset_packs": {k: len(v) for k, v in render_engine.EFFECT_PACK_PRESETS.items()},
+        "stage_pools": {k: len(v) for k, v in render_engine.STAGE_EFFECT_POOLS.items()},
         "gallery_png": gallery_path,
         "sample_effects": compact_effs,
     }
@@ -304,7 +296,7 @@ def cmd_list_effects(args: argparse.Namespace) -> None:
     res = {
         "total_available": len(effects),
         "matched_count": len(filtered),
-        "presets": render_engine.EFFECT_PACK_PRESETS,
+        "stage_pools": render_engine.STAGE_EFFECT_POOLS,
         "gallery_png": gallery_path,
         "effects": filtered,
     }
@@ -997,8 +989,9 @@ def main() -> None:
   p_tpl.add_argument("--compact", action="store_true")
   p_tpl.add_argument("--output", required=True)
 
-  p_eff = sub.add_parser("list-effects", help="Filter 42 YouTube/web showstopper effects")
+  p_eff = sub.add_parser("list-effects", help="Filter 50 5-stage artistic & motion effects")
   p_eff.add_argument("--category", default="")
+  p_eff.add_argument("--stage", default="")
   p_eff.add_argument("--player", default="")
   p_eff.add_argument("--query", default="")
   p_eff.add_argument("--gallery-out", default="")

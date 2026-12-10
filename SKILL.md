@@ -14,9 +14,10 @@ metadata:
 # PPT — No AI (`ppt-no-ai`)
 
 ## Token & Anti-Loop Guardrails (MUST FOLLOW)
-1. **NEVER `read_file` these large files** (saves ~45,000 tokens): `scripts/*.py`, `scripts/*.ps1`, `references/templates_40.json`, `references/effects_42.json`, `references/effects_42.md`.
-2. **Stop cleanly when waiting for user answers**: After outputting multiple-choice questions, **STOP calling any tools immediately and end your turn** so the user can reply (prevents DeepSeek/LLM idle looping).
-3. **Only output `.pptx` by default**: Do NOT generate HTML, PDF, speaker script files, or videos unless the user explicitly asks for them.
+1. **NEVER `read_file` these large files** (saves ~45,000 tokens): `scripts/*.py`, `scripts/*.ps1`, `references/templates_40.json`, `references/effects_50.json`, `references/effects_50.md`.
+2. **Do NOT waste tokens picking animations/effects**: Python `auto-build` automatically draws 1–2 guarded effects from the **50-effect 5-stage pools** (Opening → Setup → Development → Climax → Ending, rich in fine-art & painting styles, 0 RGB glitch).
+3. **Stop cleanly when waiting for user answers**: After outputting multiple-choice questions, **STOP calling any tools immediately and end your turn** so the user can reply.
+4. **Only output `.pptx` by default**: Do NOT generate HTML, PDF, speaker script files, or videos unless explicitly requested.
 
 ## Overview
 将「一句话选题」转化为去 AI 模板味、文风地道、排版零溢出且兼容 PowerPoint（`!!Morph`）与 WPS 的高定大学生 `.pptx`。核心流程：**做完选择题 → 一路自动出到结尾，只交付 `.pptx`**。
