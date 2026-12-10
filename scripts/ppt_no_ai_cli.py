@@ -654,6 +654,76 @@ def cmd_patch_slide(args: argparse.Namespace) -> None:
   print(f"Success! Patched slide {res['patched_slide']} -> {res['output']}")
 
 
+def cmd_auto_build(args: argparse.Namespace) -> None:
+  """One-shot pipeline: validate/auto-fix -> build PPTX only -> audit, printing compact summary."""
+  bp_path = Path(args.blueprint)
+  bp, repairs = load_json_tolerant(bp_path, auto_fix=True)
+  req = None
+  if args.requirement and Path(args.requirement).exists():
+    req, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
+  if args.player:
+    bp["target_player"] = args.player
+  if args.editable_titles:
+    bp["editable_titles"] = True
+
+  # 1. Quick slot-limit validation
+  errors: list[dict[str, Any]] = []
+  slides = bp.get("slides", [])
+  if not slides:
+    errors.append({"slide": 0, "type": "EMPTY_DECK"})
+  for idx, sdata in enumerate(slides, 1):
+    arch = sdata.get("archetype", "")
+    if arch not in SLOT_LIMITS:
+      errors.append({"slide": idx, "type": "UNKNOWN_ARCHETYPE", "archetype": arch})
+      continue
+    ct = sdata.get("content", {})
+    for fld, lim in SLOT_LIMITS[arch].items():
+      v = ct.get(fld, "")
+      if isinstance(v, str) and text_weight(v) > lim:
+        errors.append({"slide": idx, "field": fld, "units": text_weight(v), "limit": lim})
+  if errors:
+    print(json.dumps({"ok": False, "stage": "validate", "repairs": repairs, "errors": errors[:8]}, ensure_ascii=False))
+    sys.exit(1)
+
+  # 2. Resolve template & compile PPTX only
+  tpl_id = args.template or bp.get("template_id") or (req or {}).get("template_id")
+  disc = (req or {}).get("discipline") or bp.get("discipline")
+  tpl = find_template(tpl_id, disc)
+  out_pptx = Path(args.output)
+  build_res = render_engine.compile_deck_pptx(bp, tpl, req, out_pptx, None)
+
+  # 3. Run lightweight/COM audit silently to a sibling temp json
+  audit_tmp = out_pptx.parent / "_auto_audit.json"
+  aud_ns = argparse.Namespace(
+      pptx=str(out_pptx),
+      blueprint=str(bp_path),
+      requirement=args.requirement or "",
+      no_com=bool(args.no_com),
+      output=str(audit_tmp),
+  )
+  cmd_audit_pptx(aud_ns)
+  aud = json.loads(audit_tmp.read_text(encoding="utf-8"))
+  try:
+    audit_tmp.unlink(missing_ok=True)
+  except OSError:
+    pass
+
+  summary = {
+      "ok": bool(aud.get("passed")),
+      "pptx": build_res["output"],
+      "slides": build_res["slide_count"],
+      "template": tpl["id"],
+      "player": build_res["target_player"],
+      "overflow": aud.get("overflow_count", 0),
+      "tight": aud.get("tight_box_count", 0),
+      "leaks": aud.get("leak_hits", 0),
+      "missing_ea": aud.get("missing_ea_font_count", 0),
+  }
+  print(json.dumps(summary, ensure_ascii=False))
+  if not summary["ok"]:
+    sys.exit(1)
+
+
 # ==========================================================
 # Subcommand 7: audit-pptx (6-Dimension Automated Auditing)
 # ==========================================================
@@ -952,6 +1022,15 @@ def main() -> None:
   p_bld.add_argument("--media", default="")
   p_bld.add_argument("--output", required=True)
 
+  p_auto = sub.add_parser("auto-build", help="One-shot validate + build PPTX only + audit")
+  p_auto.add_argument("--blueprint", required=True)
+  p_auto.add_argument("--requirement", default="")
+  p_auto.add_argument("--template", default="")
+  p_auto.add_argument("--player", default="")
+  p_auto.add_argument("--editable-titles", action="store_true")
+  p_auto.add_argument("--no-com", action="store_true")
+  p_auto.add_argument("--output", required=True)
+
   p_pat = sub.add_parser("patch-slide", help="Hot-patch a single slide in existing PPTX")
   p_pat.add_argument("--pptx", required=True)
   p_pat.add_argument("--blueprint", required=True)
@@ -982,6 +1061,7 @@ def main() -> None:
       "fetch-media": cmd_fetch_media,
       "validate-blueprint": cmd_validate_blueprint,
       "build-pptx": cmd_build_pptx,
+      "auto-build": cmd_auto_build,
       "patch-slide": cmd_patch_slide,
       "audit-pptx": cmd_audit_pptx,
       "export-deliverables": cmd_export_deliverables,
