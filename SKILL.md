@@ -2,12 +2,12 @@
 name: ppt-no-ai
 description: >-
   PPT — No AI: Turn a single sentence into diverse, high-craft university .pptx
-  presentations. Runs a concise 3-mode multiple-choice intake (8/15/28 questions
-  with 1-click fast-track), then automatically compiles end-to-end into an editable
-  16:9 .pptx in one shot using 8 cultural/academic registers, 70 OFL-font templates
-  (including 30 curated palettes from World Paintings, World Architecture & Global Top 300 Enterprises),
-  60 5-stage auto-drawn effects (54 native PPT/mask + 6 lightweight GIF loops, WPS-safe),
-  and 6-dimension auditing.
+  presentations. Runs a unified 10-question one-shot multiple-choice intake (with Q1
+  consolidating all basic metadata and 1-click default fast-track), then automatically
+  compiles end-to-end into an editable 16:9 .pptx in one shot using 8 cultural/academic
+  registers, 70 OFL-font templates (including 30 curated palettes from World Paintings,
+  World Architecture & Global Top 300 Enterprises), 60 5-stage auto-drawn effects
+  (54 native PPT/mask + 6 lightweight GIF loops, WPS-safe), and 6-dimension auditing.
 metadata:
   license: Apache-2.0
   display_name: PPT — No AI
@@ -30,10 +30,10 @@ metadata:
 
 ## Workflow (2-Stage Fast Pipeline)
 
-### Stage 1：选择题访谈（做完即停，严禁跳步）
-1. 从用户一句话中预填已知信息，读取 `references/question_banks.md` 对应档位（简单 8 题/2 轮 · 详细 15 题/3 轮 · 定制 28 题/5 轮，每轮只展示 4–5 题且首项标 `(推荐默认)`）。
-2. 若用户回复「一键生成 / 默认」，立刻用智能默认值补齐剩余项进入 Stage 2。
-3. **每轮出完选择题后，立即结束本轮回复等待用户作答（严禁继续调工具）。**
+### Stage 1：统一 10 题一次性问卷（出完即停，严禁跳步）
+1. 读取 `references/question_banks.md`，先从用户一句话中预填 **Q1 基础信息包**（题目、汇报人/小组成员、学院课程、日期），**一次性输出全部 10 道选择题**（每题首项标 `(推荐默认)`）。
+2. 若用户回复「一键生成 / 全默认」，立刻用智能默认值补齐全部 10 题进入 Stage 2。
+3. **一次性出完 10 道题后，立即结束本轮回复等待用户作答（严禁继续调工具）。**
 
 ### Stage 2：答完选择题 → 一路全自动直出 `.pptx`（不再停顿审稿）
 用户完成选择题后，**不再停下来确认文稿**，直接一口气执行到底：

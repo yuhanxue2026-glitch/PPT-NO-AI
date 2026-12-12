@@ -2,7 +2,7 @@
 """PPT — No AI CLI Engine.
 
 Subcommands:
-  init-card            Create/normalize requirement_card.json (simple/detailed/custom)
+  init-card            Create/normalize requirement_card.json (unified 10-question intake)
   list-templates       Filter 70 parameterized OFL templates & optional swatch gallery
   fetch-media          Rate-limited CC0/commercial photo fetcher + quality & redline filters
   validate-blueprint   Cross-model JSON repair, weighted slot limit checks & rubric verification
@@ -212,7 +212,7 @@ def cmd_init_card(args: argparse.Namespace) -> None:
   effect_pack = inp.get("effect_pack") or recommend_effect_pack(discipline, target_player)
   card = {
       "topic": inp.get("topic", "未命名演示主题"),
-      "mode": inp.get("mode", "simple"),
+      "mode": inp.get("mode", "standard_10"),
       "fast_track_defaults_used": bool(inp.get("fast_track_defaults_used", False)),
       "scenario": inp.get("scenario", "course_presentation"),
       "audience": inp.get("audience", "高校师生与课堂听众"),
@@ -568,7 +568,7 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
   for idx, sdata in enumerate(slides, 1):
     for eid in render_engine.resolve_slide_effects(sdata, blueprint, req_data):
       if eid not in valid_eff_ids:
-        warnings.append({"slide": idx, "type": "UNKNOWN_EFFECT_ID", "effect": eid, "fix": "请从 references/effects_42.json 的 42 项特效中选择标准 ID。"})
+        warnings.append({"slide": idx, "type": "UNKNOWN_EFFECT_ID", "effect": eid, "fix": "请从 references/effects_60.json 的 60 项特效中选择标准 ID。"})
     arch = sdata.get("archetype", "")
     if arch not in SLOT_LIMITS:
       errors.append({"slide": idx, "type": "UNKNOWN_ARCHETYPE", "archetype": arch, "fix": f"请从 {list(SLOT_LIMITS.keys())} 中选择。"})
