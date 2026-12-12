@@ -945,7 +945,14 @@ def render_rolling_credits_gif(content: dict[str, Any], out_path: Path, tpl: dic
   ]
   extra_lines = list(content.get("credits_lines") or [])
   if not extra_lines and group_members:
-    extra_lines = [f"汇报成员 · {m}" for m in group_members[:6]]
+    for m in group_members[:6]:
+      if isinstance(m, dict):
+        nm = str(m.get("name", "")).strip()
+        rl = str(m.get("role", "")).strip()
+        if nm:
+          extra_lines.append(f"{nm} · {rl}" if rl else f"汇报成员 · {nm}")
+      elif str(m).strip():
+        extra_lines.append(f"汇报成员 · {str(m).strip()}")
   if not extra_lines:
     extra_lines = ["内容策划 · 核心研究组", "视觉编排 · PPT — No AI", "数据核验 · 公开权威公报"]
   for ln in extra_lines:

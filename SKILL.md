@@ -43,7 +43,7 @@ metadata:
    uv run --with python-pptx --with pillow python <SKILL_DIR>/scripts/ppt_no_ai_cli.py auto-build \
      --blueprint workspace/slides_blueprint.json --output workspace/presentation.pptx
    ```
-   - 如用户选 WPS 放映加 `--player wps`；如用户要封面/章节大字也纯文本框可编辑加 `--editable-titles`。
+   - 如用户 Q5 选了特定色系加 `--family world-paintings-master|world-architecture-art|top300-enterprise-design`；如选 WPS 放映加 `--player wps`；如要封面/章节大字也纯文本框可编辑加 `--editable-titles`。
    - 若 `auto-build` 报超字数错误，仅压缩报错页字段并重跑 1 次至 `"ok": true`。
 3. 直接交付 `.pptx` 文件路径即可。后续若用户要改某页，用 `patch-slide --slide N` 单页热更新。
 

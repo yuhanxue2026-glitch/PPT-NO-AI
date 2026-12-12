@@ -183,12 +183,18 @@ def recommend_effect_pack(discipline: str, target_player: str) -> str:
   return "stage-random-wps" if target_player.lower() == "wps" else "stage-random-auto"
 
 
-def find_template(tpl_id: str | None, discipline: str | None = None, seed_text: str = "") -> dict[str, Any]:
+def find_template(tpl_id: str | None, discipline: str | None = None, seed_text: str = "", family: str | None = None) -> dict[str, Any]:
   all_t = load_templates()
   if tpl_id:
     for t in all_t:
       if t["id"] == tpl_id:
         return t
+  if family:
+    flow = family.lower()
+    fam_matches = [t for t in all_t if flow in t.get("family", "").lower()]
+    if fam_matches:
+      pick = sum(ord(ch) for ch in seed_text) % len(fam_matches) if seed_text else 0
+      return fam_matches[pick]
   if discipline:
     matches = [t for t in all_t if discipline.lower() in [d.lower() for d in t.get("disciplines", [])] or discipline.lower() in t.get("family", "").lower()]
     if matches:
@@ -694,10 +700,12 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
     print(json.dumps({"ok": False, "stage": "validate", "repairs": repairs, "errors": errors[:8]}, ensure_ascii=False))
     sys.exit(1)
 
-  # 2. Resolve template (diverse per topic when unspecified) & compile PPTX only
+  # 2. Resolve template (diverse per topic & optional family when unspecified) & compile PPTX only
   tpl_id = args.template or bp.get("template_id") or (req or {}).get("template_id")
+  fam = getattr(args, "family", "") or bp.get("style_family") or bp.get("family") or (req or {}).get("style_family") or (req or {}).get("family")
   disc = (req or {}).get("discipline") or bp.get("discipline")
-  tpl = find_template(tpl_id, disc, seed_text=bp.get("deck_title", ""))
+  seed_txt = bp.get("deck_title") or bp.get("topic") or (req or {}).get("topic") or ""
+  tpl = find_template(tpl_id, disc, seed_text=seed_txt, family=fam)
   out_pptx = Path(args.output)
   build_res = render_engine.compile_deck_pptx(bp, tpl, req, out_pptx, None)
 
@@ -1038,6 +1046,7 @@ def main() -> None:
   p_auto.add_argument("--blueprint", required=True)
   p_auto.add_argument("--requirement", default="")
   p_auto.add_argument("--template", default="")
+  p_auto.add_argument("--family", default="")
   p_auto.add_argument("--player", default="")
   p_auto.add_argument("--editable-titles", action="store_true")
   p_auto.add_argument("--no-com", action="store_true")
