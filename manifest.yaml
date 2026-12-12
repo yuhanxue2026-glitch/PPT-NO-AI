@@ -1,6 +1,6 @@
 name: ppt-no-ai
-version: 2.3.0
-description: 一句话生成去 AI 模板味的高定可编辑 .pptx 演示文稿（统一 10 题一次性问卷 + 70 套高定色板 + 60 项五段式自动抽签特效 · 防空转适配 dsh / WorkBuddy / 豆包工作版）
+version: 2.4.0
+description: 一句话生成去 AI 模板味的高定可编辑 .pptx 演示文稿（统一 10 题一次性问卷 + 70 套高定色板 + 60 项五段式特效 · 适配 dsh / WorkBuddy / 豆包工作版）
 author: PPT-No-AI Contributors
 license: Apache-2.0
 tags:
@@ -14,9 +14,22 @@ tags:
   - wps
   - anti-spin
 entrypoint: SKILL.md
+engines:
+  dsh: ">=0.1.0"
+  python: ">=3.10"
+requires:
+  os: [windows, macos, linux]
+  office: "optional (Windows PowerPoint 2019+/365 COM enables pixel BoundWidth check & PNG preview; auto-degrades to geometry_only with --no-com)"
+  network: "optional (required only for fetch-media or first-time uv package cache)"
+  fonts: "Noto Sans SC / Noto Serif SC / Microsoft YaHei (system CJK fallback)"
+write_scopes:
+  - ".ppt-no-ai/**"
+  - "./*.pptx"
+  - "./slides_blueprint.json"
 runtime:
   python: ">=3.10"
   packages:
     - python-pptx
     - pillow
   auto_bootstrap: true
+  windows_entrypoint: "uv run --with python-pptx --with pillow python"

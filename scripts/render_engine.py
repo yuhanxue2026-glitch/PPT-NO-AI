@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html as html_lib
 import io
 import json
@@ -24,41 +25,84 @@ except ImportError:
 
 PX_TO_EMU = 6350  # 1920 * 6350 = 12,192,000 EMU (13.333 in wide)
 
-STAGE_EFFECT_POOLS: dict[str, list[str]] = {
-    "opening": [
-        "01-curtain-doors-split", "02-cinematic-letterbox", "03-brush-calligraphy-mask",
-        "04-xuan-paper-fiber", "05-ink-wash-vignette", "06-fluid-mesh-gradient",
-        "07-gold-foil-filigree", "08-impressionist-bokeh", "09-celadon-mountain-ridge",
-        "10-museum-mat-frame", "51-layered-wave-papercut", "52-floating-cloud-mist-gif",
-    ],
-    "setup": [
-        "11-infinite-canvas-pan", "12-progress-ribbon-sync", "13-film-noir-grain",
-        "14-watercolor-wash", "15-gongbi-ruled-border", "16-scroll-marquee-reel",
-        "17-torn-paper-collage", "18-bento-grid-mosaic", "19-accordion-expand-panel",
-        "20-oil-canvas-weave", "53-chinese-lattice-window", "54-gradient-fade-veil",
-    ],
-    "development": [
-        "21-frosted-glassmorphism", "22-origami-panel-fold", "23-polaroid-scatter-deal",
-        "24-woodblock-print-frame", "25-cinnabar-seal-accent", "26-multi-layer-parallax",
-        "27-duotone-palette-shift", "28-text-subject-interweave", "29-color-crop-magnifier",
-        "30-phone-screen-scroll", "55-sunburst-progress-gif", "56-curved-filmstrip-gif",
-    ],
-    "climax": [
-        "31-dark-light-toggle", "32-fan-card-relay", "33-moving-spotlight-veil",
-        "34-camera-shutter-iris", "35-trigger-stage-deduction", "36-dunhuang-mineral-halo",
-        "37-chiaroscuro-spotlight", "38-bang-morph-pair", "39-zoom-into-detail",
-        "40-3d-flip-card", "57-letter-o-spotlight-beam", "58-rotating-vinyl-disc-gif",
-    ],
-    "ending": [
-        "41-gif-luminous-finale", "42-ink-calligraphy-seal", "43-morph-number-counter",
-        "44-3d-model-turntable", "45-double-exposure-silhouette", "46-ink-splash-expand",
-        "47-word-fragment-assemble", "48-video-in-text-knockout", "49-typewriter-char-reveal",
-        "50-hud-radar-scanline", "59-rolling-credits-gif", "60-scroll-zoom-reveal",
-    ],
+CANONICAL_REGISTERS: dict[str, dict[str, Any]] = {
+    "cn-party-civic": {"serious": True, "label": "中国党建/思政规范语体"},
+    "cn-academic-group": {"serious": True, "label": "学术课题组会"},
+    "cn-thesis-defense": {"serious": True, "label": "开题/毕业答辩"},
+    "cn-course-general": {"serious": True, "label": "大学通识与专业课程汇报"},
+    "cn-comp-pitch": {"serious": True, "label": "大创/挑战杯竞赛路演"},
+    "cn-comp-roadshow": {"serious": True, "label": "大创/挑战杯竞赛路演"},
+    "biz-consulting": {"serious": True, "label": "商业金字塔咨询"},
+    "cn-biz-consulting": {"serious": True, "label": "商业金字塔咨询"},
+    "intl-english-seminar": {"serious": True, "label": "English Academic Seminar"},
+    "en-academic-seminar": {"serious": True, "label": "English Academic Seminar"},
+    "jp-asia-formal": {"serious": True, "label": "日本东亚学会发表"},
+    "jp-academic-gakkai": {"serious": True, "label": "日本东亚学会发表"},
+    "casual-creative": {"serious": False, "label": "轻松创意/社团分享"},
 }
 
-WPS_UNSAFE_IDS = {"19-accordion-expand-panel", "26-multi-layer-parallax", "29-color-crop-magnifier", "30-phone-screen-scroll", "38-bang-morph-pair", "40-3d-flip-card", "44-3d-model-turntable", "47-word-fragment-assemble"}
-PLAYFUL_IDS = {"08-impressionist-bokeh", "27-duotone-palette-shift", "47-word-fragment-assemble", "48-video-in-text-knockout", "50-hud-radar-scanline", "58-rotating-vinyl-disc-gif"}
+REGISTER_ALIASES: dict[str, str] = {
+    "party": "cn-party-civic", "civic": "cn-party-civic", "gov": "cn-party-civic",
+    "academic": "cn-academic-group", "group": "cn-academic-group", "lab": "cn-academic-group",
+    "thesis": "cn-thesis-defense", "defense": "cn-thesis-defense",
+    "course": "cn-course-general", "general": "cn-course-general", "class": "cn-course-general",
+    "roadshow": "cn-comp-roadshow", "pitch": "cn-comp-roadshow", "competition": "cn-comp-roadshow",
+    "consulting": "cn-biz-consulting", "business": "cn-biz-consulting",
+    "english": "en-academic-seminar", "en-seminar": "en-academic-seminar", "seminar": "en-academic-seminar",
+    "japanese": "jp-academic-gakkai", "gakkai": "jp-academic-gakkai",
+    "casual": "casual-creative", "club": "casual-creative", "creative": "casual-creative",
+}
+
+
+def normalize_register(reg_raw: str | None) -> tuple[str, bool]:
+  """Return (canonical_register_id, is_recognized). Unrecognized values default safely to cn-course-general (serious=True)."""
+  s = (reg_raw or "").strip().lower()
+  if not s:
+    return "cn-course-general", True
+  if s in CANONICAL_REGISTERS:
+    return s, True
+  if s in REGISTER_ALIASES:
+    return REGISTER_ALIASES[s], True
+  for k, target in REGISTER_ALIASES.items():
+    if k in s:
+      return target, False
+  return "cn-course-general", False
+
+
+def _load_effects_catalog() -> tuple[dict[str, list[str]], set[str], set[str], dict[str, dict[str, Any]]]:
+  """Load effects_60.json as the SINGLE source of truth for stage pools, wps_safe, and serious_ok."""
+  eff_path = Path(__file__).resolve().parent.parent / "references" / "effects_60.json"
+  items = json.loads(eff_path.read_text(encoding="utf-8"))
+  pools: dict[str, list[str]] = {"opening": [], "setup": [], "development": [], "climax": [], "ending": []}
+  wps_unsafe: set[str] = set()
+  playful: set[str] = set()
+  by_id: dict[str, dict[str, Any]] = {}
+  for e in items:
+    eid = e["id"]
+    by_id[eid] = e
+    st = e.get("stage", "development")
+    pools.setdefault(st, []).append(eid)
+    if not e.get("wps_safe", True):
+      wps_unsafe.add(eid)
+    if not e.get("serious_ok", True):
+      playful.add(eid)
+  return pools, wps_unsafe, playful, by_id
+
+
+STAGE_EFFECT_POOLS, WPS_UNSAFE_IDS, PLAYFUL_IDS, EFFECTS_BY_ID = _load_effects_catalog()
+
+
+def derive_deterministic_seed(blueprint: dict[str, Any], req_card: dict[str, Any] | None = None, cli_seed: int | None = None) -> int:
+  if cli_seed is not None:
+    return int(cli_seed)
+  for src in (req_card or {}, blueprint):
+    if src.get("effect_seed") is not None:
+      try:
+        return int(src["effect_seed"])
+      except (TypeError, ValueError):
+        return int(hashlib.md5(str(src["effect_seed"]).encode("utf-8")).hexdigest()[:8], 16)
+  topic = str(blueprint.get("deck_title") or blueprint.get("topic") or (req_card or {}).get("topic") or "ppt-no-ai")
+  return int(hashlib.md5(topic.encode("utf-8")).hexdigest()[:8], 16)
 
 
 def slide_narrative_stage(idx: int, total: int, arch: str) -> str:
@@ -74,49 +118,51 @@ def slide_narrative_stage(idx: int, total: int, arch: str) -> str:
   return "development"
 
 
-def pick_stage_random_effects(
+def resolve_slide_effects(
     idx: int,
     total: int,
-    arch: str,
-    dark: bool,
+    sdata: dict[str, Any],
     blueprint: dict[str, Any],
-    req_card: dict[str, Any] | None,
-    is_wps: bool,
-    rng: random.Random,
+    req_card: dict[str, Any] | None = None,
+    is_wps: bool = False,
+    rng: random.Random | None = None,
 ) -> set[str]:
-  """Auto-draw 1-2 guarded effects from the slide's 12-item stage pool (AI spends 0 tokens)."""
-  sdata = blueprint.get("slides", [])[idx]
-  explicit = set(str(x) for x in (sdata.get("effects") or []))
+  """Single canonical effect resolver used identically across validate, debug, compile, and patch."""
+  arch = sdata.get("archetype", "three_pillars")
+  explicit = {str(x) for x in (sdata.get("effects") or []) if str(x) in EFFECTS_BY_ID}
   if explicit:
-    return explicit
-  stage = slide_narrative_stage(idx, total, arch)
-  pool = list(STAGE_EFFECT_POOLS[stage])
-  reg = ((req_card or {}).get("register") or blueprint.get("register") or "").lower()
-  serious = any(k in reg for k in ("party", "civic", "academic", "thesis", "formal"))
-  if is_wps:
-    pool = [e for e in pool if e not in WPS_UNSAFE_IDS]
-  if serious:
-    pool = [e for e in pool if e not in PLAYFUL_IDS]
-  chosen = set(rng.sample(pool, k=min(2, len(pool))))
-  if stage in ("setup", "development", "climax"):
-    chosen.add("12-progress-ribbon-sync")
-  return chosen
+    base = explicit
+  else:
+    deck_explicit = {str(x) for x in (blueprint.get("effects") or (req_card or {}).get("selected_effects") or []) if str(x) in EFFECTS_BY_ID}
+    if deck_explicit:
+      base = deck_explicit
+    else:
+      stage = slide_narrative_stage(idx, total, arch)
+      pool = list(STAGE_EFFECT_POOLS.get(stage, STAGE_EFFECT_POOLS["development"]))
+      reg_id, _ = normalize_register((req_card or {}).get("register") or blueprint.get("register"))
+      allow_playful = bool((req_card or {}).get("allow_playful") or blueprint.get("allow_playful"))
+      serious = CANONICAL_REGISTERS.get(reg_id, {"serious": True})["serious"] and not allow_playful
+      if is_wps:
+        pool = [e for e in pool if e not in WPS_UNSAFE_IDS]
+      if serious:
+        pool = [e for e in pool if e not in PLAYFUL_IDS]
+      local_rng = rng if rng is not None else random.Random(derive_deterministic_seed(blueprint, req_card) + idx * 97)
+      base = set(local_rng.sample(pool, k=min(2, len(pool))))
+      if stage in ("setup", "development", "climax"):
+        base.add("12-progress-ribbon-sync")
+  return choreograph_slide_effects(idx, total, arch, base)
 
 
-def resolve_slide_effects(sdata: dict[str, Any], blueprint: dict[str, Any], req_card: dict[str, Any] | None, template: dict[str, Any] | None = None) -> set[str]:
-  """Backward-compatible single-slide effect resolver."""
-  active = {str(x) for x in (sdata.get("effects") or blueprint.get("effects") or (req_card or {}).get("selected_effects") or [])}
-  if active:
-    return active
-  return set(STAGE_EFFECT_POOLS["opening"][:2])
-
-
-def choreograph_slide_effects(idx: int, total: int, arch: str, dark: bool, base_effs: set[str]) -> set[str]:
-  """Keep bibliography/cover crisp regardless of drawn stage effects."""
-  effs = set(base_effs)
+def choreograph_slide_effects(idx: int, total: int, arch: str, base_effs: set[str]) -> set[str]:
+  """Symmetrically guard bibliography and GIF finale slides from stray decorative stickers/frames."""
   if arch == "references_grid":
     return {"12-progress-ribbon-sync"}
-  return effs
+  if arch == "gif_ending":
+    allowed = base_effs & {"41-gif-luminous-finale", "59-rolling-credits-gif", "60-scroll-zoom-reveal", "02-cinematic-letterbox"}
+    if not (allowed & {"41-gif-luminous-finale", "59-rolling-credits-gif"}):
+      allowed.add("41-gif-luminous-finale")
+    return allowed
+  return set(base_effs)
 
 
 def px(v: float) -> int:
@@ -201,10 +247,99 @@ def _load_pil_font(size_px: int, style_hint: str = ""):
   fpath = resolve_font_path(style_hint)
   if fpath:
     try:
-      return ImageFont.truetype(fpath, size=size_px)
+      return ImageFont.truetype(fpath, size=max(8, int(round(size_px))))
     except OSError:
       pass
   return ImageFont.load_default()
+
+
+def has_truetype_cjk_font(style_hint: str = "") -> bool:
+  return PIL_OK and (resolve_font_path(style_hint) is not None)
+
+
+def autofit_font_pt(text: str, w_px: float, h_px: float, base_pt: float, ls: float = 1.38, font_hint: str = "", min_pt: float = 10.5) -> float:
+  """Measure real glyph line-wrapping on our 1920x1080 (1pt=2px) grid and step pt down gently if tight."""
+  s = str(text or "").strip()
+  if not s or w_px <= 16 or h_px <= 12:
+    return base_pt
+  usable_w_px = max(12.0, w_px - 10.0)
+  usable_h_px = max(12.0, (h_px - 6.0) * 0.88)
+  pt = float(base_pt)
+  floor = min(pt, max(9.5, min_pt))
+  use_pil = has_truetype_cjk_font(font_hint)
+  while pt > floor:
+    px_size = pt * 2.0  # 1920 px == 960 pt -> 1 pt == 2 px
+    total_lines = 0
+    if use_pil:
+      fnt = _load_pil_font(int(round(px_size)), font_hint)
+      for para in s.split("\n"):
+        if not para:
+          total_lines += 1
+          continue
+        line_w = fnt.getlength(para)
+        total_lines += max(1, math.ceil(line_w / usable_w_px))
+    else:
+      eff_units = max(1.0, usable_w_px / px_size)
+      for para in s.split("\n"):
+        u = sum(1.02 if ord(ch) > 127 else 0.56 for ch in para)
+        total_lines += max(1, math.ceil(u / eff_units))
+    needed_h_px = total_lines * px_size * max(1.05, ls * 0.96)
+    if needed_h_px <= usable_h_px:
+      break
+    pt = round(pt - 0.5, 1)
+  return pt
+
+
+def resolve_and_downsample_image(
+    raw_path: str | None,
+    asset_dir: Path,
+    bp_dir: Path | None = None,
+    max_dim: int = 1600,
+    quality: int = 85,
+    stats_sink: list[dict[str, Any]] | None = None,
+) -> str | None:
+  """Resolve relative/absolute image path and downsample large (>1600px or >550KB) photos to prevent 100MB+ PPTX bloat."""
+  if not raw_path:
+    return None
+  p = Path(raw_path)
+  if not p.is_absolute() and bp_dir is not None:
+    cand = (bp_dir / p).resolve()
+    if cand.exists():
+      p = cand
+  if not p.exists():
+    return None
+  if p.suffix.lower() == ".gif" or not PIL_OK:
+    return str(p)
+  try:
+    orig_bytes = p.stat().st_size
+    with Image.open(p) as im:
+      w0, h0 = im.size
+      if max(w0, h0) <= max_dim and orig_bytes <= 560_000:
+        return str(p)
+      scale = min(1.0, max_dim / float(max(w0, h0)))
+      nw, nh = max(1, int(round(w0 * scale))), max(1, int(round(h0 * scale)))
+      has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
+      key = hashlib.md5(f"{p.resolve()}:{orig_bytes}:{max_dim}".encode("utf-8")).hexdigest()[:12]
+      ext = ".png" if has_alpha else ".jpg"
+      dest = asset_dir / f"opt_{key}{ext}"
+      if not dest.exists():
+        asset_dir.mkdir(parents=True, exist_ok=True)
+        resized = im.resize((nw, nh), Image.Resampling.LANCZOS) if scale < 1.0 else im.copy()
+        if has_alpha:
+          resized.save(dest, format="PNG", optimize=True)
+        else:
+          resized.convert("RGB").save(dest, format="JPEG", quality=quality, optimize=True)
+      if stats_sink is not None:
+        stats_sink.append({
+            "source": p.name,
+            "orig_size": [w0, h0],
+            "new_size": [nw, nh],
+            "orig_kb": round(orig_bytes / 1024, 1),
+            "new_kb": round(dest.stat().st_size / 1024, 1),
+        })
+      return str(dest)
+  except Exception:
+    return str(p)
 
 
 def _cover_crop(img: Any, tw: int, th: int) -> Any:
@@ -327,8 +462,8 @@ def render_bg_atmosphere(
 
 
 def render_art_title_png(text: str, out_path: Path, col_a: str, col_b: str, font_hint: str = "ZhiMangXing") -> str:
-  """Render crisp 2x gradient PNG title on an auto-sized canvas so long phrases never clip."""
-  if not PIL_OK or not text.strip():
+  """Render crisp 2x gradient PNG title; if no TrueType CJK font exists on OS, return '' to fall back to native editable textbox."""
+  if not PIL_OK or not text.strip() or not has_truetype_cjk_font(font_hint):
     return ""
   font = _load_pil_font(112, font_hint)
   probe = ImageDraw.Draw(Image.new("L", (64, 64), 0))
@@ -780,16 +915,16 @@ def render_floating_mist_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_hex:
 
 
 def render_sunburst_progress_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: str, is_dark: bool, label: str = "") -> str:
-  """55-sunburst-progress-gif: 180x180 16-frame 60-ray radial sweeping progress dial GIF89a."""
+  """55-sunburst-progress-gif: 360x360 (2x HiDPI) 16-frame 48-ray radial sweeping progress dial GIF89a."""
   if not PIL_OK:
     return ""
-  sz, n_frames = 180, 16
+  sz, n_frames = 360, 16
   cx = cy = sz // 2
   bg_c = hex_to_tuple(bg_hex)
   acc = hex_to_tuple(acc_hex)
   sec = hex_to_tuple(sec_hex)
   dim = (66, 76, 82) if is_dark else (206, 212, 214)
-  f_lbl = _load_pil_font(22, "Consolas")
+  f_lbl = _load_pil_font(44, "Consolas")
 
   frames: list[Any] = []
   n_rays = 48
@@ -805,15 +940,15 @@ def render_sunburst_progress_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_
         fade = 1.0 - dist / 14.0
         col = sec if dist < 4 else acc
         al = int(115 + 140 * fade)
-        r_in, r_out, wd = 50, 78 + int(6 * fade), 3
+        r_in, r_out, wd = 100, 156 + int(12 * fade), 6
       else:
-        col, al, r_in, r_out, wd = dim, 120, 54, 74, 2
+        col, al, r_in, r_out, wd = dim, 120, 108, 148, 4
       x1 = cx + math.cos(ang) * r_in
       y1 = cy + math.sin(ang) * r_in
       x2 = cx + math.cos(ang) * r_out
       y2 = cy + math.sin(ang) * r_out
       draw.line([(x1, y1), (x2, y2)], fill=col + (al,), width=wd)
-    draw.ellipse((cx - 42, cy - 42, cx + 42, cy + 42), outline=acc + (135,), width=2)
+    draw.ellipse((cx - 84, cy - 84, cx + 84, cy + 84), outline=acc + (135,), width=4)
     if label:
       draw.text((cx, cy), label[:5], fill=(242, 246, 244, 235) if is_dark else acc + (245,), font=f_lbl, anchor="mm")
     frames.append(img.convert("RGB").convert("P", palette=Image.Palette.ADAPTIVE, colors=64))
@@ -827,22 +962,21 @@ def render_sunburst_progress_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_
 
 
 def render_curved_filmstrip_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
-  """56-curved-filmstrip-gif: 420x84 16-frame curved-mask scrolling filmstrip GIF89a (pure procedural geometry)."""
+  """56-curved-filmstrip-gif: 840x168 (2x HiDPI) 16-frame curved-mask scrolling filmstrip GIF89a."""
   if not PIL_OK:
     return ""
-  w, h, n_frames = 420, 84, 16
+  w, h, n_frames = 840, 168, 16
   bg_c = hex_to_tuple(bg_hex)
   acc = hex_to_tuple(acc_hex)
   sec = hex_to_tuple(sec_hex)
   strip_bg = (22, 27, 31) if is_dark else (40, 46, 52)
-  cell_w, gap = 72, 12
+  cell_w, gap = 144, 24
   period = cell_w + gap
 
-  # Precompute curved aperture mask (subtle barrel-arch cutout)
   mask = Image.new("L", (w, h), 0)
   md = ImageDraw.Draw(mask)
-  top_pts = [(x, 6 + int(8 * math.sin((x / float(w)) * math.pi))) for x in range(0, w + 1, 10)]
-  bot_pts = [(x, h - 6 - int(8 * math.sin((x / float(w)) * math.pi))) for x in range(w, -1, -10)]
+  top_pts = [(x, 12 + int(16 * math.sin((x / float(w)) * math.pi))) for x in range(0, w + 1, 20)]
+  bot_pts = [(x, h - 12 - int(16 * math.sin((x / float(w)) * math.pi))) for x in range(w, -1, -20)]
   md.polygon(top_pts + bot_pts, fill=255)
 
   frames: list[Any] = []
@@ -851,21 +985,18 @@ def render_curved_filmstrip_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_h
     bg_im = Image.new("RGBA", (w, h), bg_c + (255,))
     strip = Image.new("RGBA", (w, h), strip_bg + (255,))
     sd = ImageDraw.Draw(strip)
-    # Sprocket perforations
-    for px_i in range(-period, w + period, 21):
+    for px_i in range(-period, w + period, 42):
       sx = int(px_i - shift * 0.5)
-      sd.rectangle((sx, 5, sx + 9, 10), fill=bg_c + (220,))
-      sd.rectangle((sx, h - 10, sx + 9, h - 5), fill=bg_c + (220,))
-    # Abstract architectural/data film frames
+      sd.rectangle((sx, 10, sx + 18, 20), fill=bg_c + (220,))
+      sd.rectangle((sx, h - 20, sx + 18, h - 10), fill=bg_c + (220,))
     for idx_c in range(-1, w // period + 3):
       fx = int(idx_c * period - shift)
       c1 = acc if idx_c % 2 == 0 else sec
       c2 = sec if idx_c % 2 == 0 else acc
-      sd.rectangle((fx, 16, fx + cell_w, h - 16), fill=(32, 38, 44, 255), outline=c1 + (165,), width=1)
-      # Procedural mini-horizon + geometric accent inside each frame
-      sd.polygon([(fx + 4, h - 18), (fx + 24, 34), (fx + 44, 48), (fx + 66, 28), (fx + cell_w - 4, h - 18)], fill=c1 + (92,))
-      sd.ellipse((fx + 10, 22, fx + 22, 34), fill=c2 + (175,))
-      sd.line([(fx + 8, h - 24), (fx + cell_w - 8, h - 24)], fill=(235, 240, 244, 110), width=1)
+      sd.rectangle((fx, 32, fx + cell_w, h - 32), fill=(32, 38, 44, 255), outline=c1 + (165,), width=2)
+      sd.polygon([(fx + 8, h - 36), (fx + 48, 68), (fx + 88, 96), (fx + 132, 56), (fx + cell_w - 8, h - 36)], fill=c1 + (92,))
+      sd.ellipse((fx + 20, 44, fx + 44, 68), fill=c2 + (175,))
+      sd.line([(fx + 16, h - 48), (fx + cell_w - 16, h - 48)], fill=(235, 240, 244, 110), width=2)
 
     out = Image.composite(strip, bg_im, mask).convert("RGB")
     frames.append(out.convert("P", palette=Image.Palette.ADAPTIVE, colors=64))
@@ -879,10 +1010,10 @@ def render_curved_filmstrip_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_h
 
 
 def render_vinyl_spin_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
-  """58-rotating-vinyl-disc-gif: 180x180 16-frame seamlessly spinning vinyl/ring disc GIF89a."""
+  """58-rotating-vinyl-disc-gif: 360x360 (2x HiDPI) 16-frame seamlessly spinning vinyl/ring disc GIF89a."""
   if not PIL_OK:
     return ""
-  sz, n_frames = 180, 16
+  sz, n_frames = 360, 16
   cx = cy = sz // 2
   bg_c = hex_to_tuple(bg_hex)
   acc = hex_to_tuple(acc_hex)
@@ -894,23 +1025,19 @@ def render_vinyl_spin_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: st
     ang0 = (f / float(n_frames)) * math.pi * 2
     img = Image.new("RGBA", (sz, sz), bg_c + (255,))
     draw = ImageDraw.Draw(img)
-    # Outer vinyl body + concentric micro-grooves
-    draw.ellipse((14, 14, sz - 14, sz - 14), fill=disc_col + (255,), outline=acc + (190,), width=2)
-    for r in (66, 58, 50, 42):
-      draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(88, 94, 102, 110), width=1)
-    # Rotating specular wedge reflections
+    draw.ellipse((28, 28, sz - 28, sz - 28), fill=disc_col + (255,), outline=acc + (190,), width=4)
+    for r in (132, 116, 100, 84):
+      draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(88, 94, 102, 110), width=2)
     for offset_ang in (0.0, math.pi):
       a_deg = math.degrees(ang0 + offset_ang)
-      draw.pieslice((18, 18, sz - 18, sz - 18), start=a_deg, end=a_deg + 24, fill=(255, 255, 255, 34))
-    # Rotating center label + marker notch
-    draw.ellipse((cx - 28, cy - 28, cx + 28, cy + 28), fill=acc + (245,), outline=sec + (255,), width=2)
-    mx = cx + math.cos(ang0) * 18
-    my = cy + math.sin(ang0) * 18
-    draw.ellipse((mx - 4, my - 4, mx + 4, my + 4), fill=(255, 252, 240, 240))
-    draw.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=bg_c + (255,))
-    # Minimalist tonearm accent at top-right
-    draw.line([(sz - 20, 22), (sz - 34, 68)], fill=sec + (210,), width=3)
-    draw.ellipse((sz - 25, 17, sz - 15, 27), fill=sec + (240,))
+      draw.pieslice((36, 36, sz - 36, sz - 36), start=a_deg, end=a_deg + 24, fill=(255, 255, 255, 34))
+    draw.ellipse((cx - 56, cy - 56, cx + 56, cy + 56), fill=acc + (245,), outline=sec + (255,), width=4)
+    mx = cx + math.cos(ang0) * 36
+    my = cy + math.sin(ang0) * 36
+    draw.ellipse((mx - 8, my - 8, mx + 8, my + 8), fill=(255, 252, 240, 240))
+    draw.ellipse((cx - 12, cy - 12, cx + 12, cy + 12), fill=bg_c + (255,))
+    draw.line([(sz - 40, 44), (sz - 68, 136)], fill=sec + (210,), width=6)
+    draw.ellipse((sz - 50, 34, sz - 30, 54), fill=sec + (240,))
     frames.append(img.convert("RGB").convert("P", palette=Image.Palette.ADAPTIVE, colors=64))
 
   buf = io.BytesIO()
@@ -1115,6 +1242,14 @@ def _render_slide_into(
     active_effects: set[str] | None = None,
     editable_titles: bool = False,
     group_members: list[str] | None = None,
+    transition_mode: str = "auto",
+    transition_dur_ms: int | None = None,
+    bp_dir: Path | None = None,
+    downsample_stats: list[dict[str, Any]] | None = None,
+    empty_image_slots: list[dict[str, Any]] | None = None,
+    spotlight_standalone: bool = False,
+    show_placeholder_label: bool = False,
+    attribution_map: dict[str, str] | None = None,
 ) -> None:
   """Compile one blueprint slide dict deterministically into a python-pptx slide object."""
   from pptx.dml.color import RGBColor
@@ -1146,19 +1281,23 @@ def _render_slide_into(
     else:
       slide_obj._element.append(node)
 
-  def set_std_transition(slide_obj, xml_str: str):
+  def set_std_transition(slide_obj, inner_xml: str, spd: str = "med"):
     _clear_transitions(slide_obj)
+    dur_attr = f' xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" p14:dur="{int(transition_dur_ms)}"' if transition_dur_ms else ""
+    xml_str = f'<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="{spd}"{dur_attr}>{inner_xml}</p:transition>'
     _place_transition(slide_obj, parse_xml(xml_str))
 
   def set_morph(slide_obj, dur_ms=800):
     _clear_transitions(slide_obj)
-    if is_wps:
-      _place_transition(slide_obj, parse_xml('<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:fade/></p:transition>'))
+    eff_dur = int(transition_dur_ms or dur_ms)
+    tmode = (transition_mode or "auto").lower()
+    if tmode == "fade" or is_wps:
+      set_std_transition(slide_obj, "<p:fade/>")
       return
     xml = (
         f'<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
         f'  <mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159">'
-        f'    <p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" spd="med" p14:dur="{dur_ms}"><p159:morph option="byObject"/></p:transition>'
+        f'    <p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" spd="med" p14:dur="{eff_dur}"><p159:morph option="byObject"/></p:transition>'
         f'  </mc:Choice>'
         f'  <mc:Fallback><p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:fade/></p:transition></mc:Fallback>'
         f'</mc:AlternateContent>'
@@ -1166,7 +1305,10 @@ def _render_slide_into(
     _place_transition(slide_obj, parse_xml(xml))
 
   def set_fade(slide_obj):
-    set_std_transition(slide_obj, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:fade/></p:transition>')
+    if (transition_mode or "auto").lower() == "morph" and not is_wps:
+      set_morph(slide_obj, 760)
+      return
+    set_std_transition(slide_obj, "<p:fade/>")
 
   def add_rect(slide_obj, x, y, w, h, fill=None, alpha=100, border=None, border_pt=1.2, rounded=False, name=None):
     shp = slide_obj.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE, px(x), px(y), px(w), px(h))
@@ -1227,7 +1369,7 @@ def _render_slide_into(
       shp.name = name
     return shp
 
-  def add_tb(slide_obj, x, y, w, h, text, pt=15, col=None, font=None, bold=False, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.TOP, ls=1.38, name=None):
+  def add_tb(slide_obj, x, y, w, h, text, pt=15, col=None, font=None, bold=False, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.TOP, ls=1.38, name=None, autofit=True, min_pt=10.5):
     tb = slide_obj.shapes.add_textbox(px(x), px(y), px(w), px(h))
     if name:
       tb.name = name
@@ -1236,6 +1378,7 @@ def _render_slide_into(
     tf.vertical_anchor = valign
     tf.margin_left = px(4); tf.margin_right = px(4); tf.margin_top = px(2); tf.margin_bottom = px(2)
     fname = font or template["font_body"]
+    eff_pt = autofit_font_pt(str(text), w, h, pt, ls=ls, font_hint=fname, min_pt=min_pt) if autofit else pt
     lines = str(text).split("\n")
     for li, ln in enumerate(lines):
       p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
@@ -1244,7 +1387,7 @@ def _render_slide_into(
       r = p.add_run()
       r.text = ln
       r.font.name = fname
-      r.font.size = Pt(pt)
+      r.font.size = Pt(eff_pt)
       r.font.bold = bold
       r.font.color.rgb = col or rgb(template["ink_light"])
       # Lock East-Asian (<a:ea>) and Complex-Script (<a:cs>) typefaces explicitly so
@@ -1293,9 +1436,10 @@ def _render_slide_into(
         if aid in effs:
           art_style = astyle
           break
+      norm_bg = resolve_and_downsample_image(bg_img, asset_dir, bp_dir=bp_dir, stats_sink=downsample_stats) if bg_img else None
       bg_out = asset_dir / f"bg_{pg:02d}_{'d' if is_d else 'l'}.jpg"
       made_bg = render_bg_atmosphere(
-          bg_img,
+          norm_bg,
           bg_out,
           c["bg_hx"],
           is_d,
@@ -1370,22 +1514,34 @@ def _render_slide_into(
     else:
       add_tb(slide_obj, x, y, w, h, title_text, pt=36, col=c["ink"], font=template["font_serif"], bold=True)
 
-  def add_pic_or_placeholder(slide_obj, path: str | None, x: float, y: float, w: float, h: float, c: dict[str, Any], label: str = "", rot: float = 0.0, name: str | None = None):
-    if path and Path(path).exists():
-      p = slide_obj.shapes.add_picture(path, px(x), px(y), px(w), px(h))
+  def add_pic_or_placeholder(slide_obj, path: str | None, x: float, y: float, w: float, h: float, c: dict[str, Any], label: str = "", rot: float = 0.0, name: str | None = None, is_chart: bool = False):
+    resolved = resolve_and_downsample_image(path, asset_dir, bp_dir=bp_dir, stats_sink=downsample_stats) if path else None
+    if resolved and Path(resolved).exists():
+      p = slide_obj.shapes.add_picture(resolved, px(x), px(y), px(w), px(h))
       if rot:
         p.rotation = rot
       if name:
         p.name = name
+      attr_txt = (attribution_map or {}).get(str(path)) or (attribution_map or {}).get(Path(str(path)).name)
+      if attr_txt or label:
+        cnv = p._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
+        if cnv is not None:
+          cnv.set("descr", f"{label} | {attr_txt}".strip(" |") if attr_txt else str(label))
       return p
-    box = add_rect(slide_obj, x, y, w, h, fill=c["surf"], border=c["acc"], border_pt=1.5, name=name)
+    if not is_chart and empty_image_slots is not None:
+      empty_image_slots.append({"slide": pg, "archetype": sdata.get("archetype", ""), "slot": name or label or "image"})
+    # Clean framed surface with NO ghost text bleeding under transparent cards (#20)
+    box = add_rect(slide_obj, x, y, w, h, fill=c["surf"], border=c["line"], border_pt=1.2, name=name)
     if rot:
       box.rotation = rot
-    if label:
+    # Subtle corner accent bar instead of intrusive placeholder caption
+    if w >= 260 and h >= 180 and rot == 0.0:
+      add_rect(slide_obj, x + 20, y + 20, 48, 4, fill=c["acc"], alpha=45)
+    if label and show_placeholder_label:
       pad = 8 if w < 240 else 20
-      lbl_pt = 11.0 if w < 240 else 16.0
+      lbl_pt = 11.0 if w < 240 else 14.5
       lbl_h = max(72, h - 16)
-      lbl_tb = add_tb(slide_obj, x + pad, y + (h - lbl_h) / 2, w - pad * 2, lbl_h, label, pt=lbl_pt, col=c["muted"], font=template["font_serif"], bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+      lbl_tb = add_tb(slide_obj, x + pad, y + (h - lbl_h) / 2, w - pad * 2, lbl_h, label, pt=lbl_pt, col=c["muted"], font=template["font_serif"], bold=False, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
       if rot:
         lbl_tb.rotation = rot
     return box
@@ -1396,9 +1552,13 @@ def _render_slide_into(
   ct = sdata.get("content", {})
 
   speaker = sdata.get("speaker", "")
-  notes = sdata.get("notes", "")
+  notes = str(sdata.get("notes") or "")
   if speaker or notes:
-    sl.notes_slide.notes_text_frame.text = f"【主讲：{speaker or '汇报人'}】\n{notes}"
+    clean_notes = notes.strip()
+    if clean_notes.startswith(("【主讲：", "主讲：")):
+      sl.notes_slide.notes_text_frame.text = clean_notes
+    else:
+      sl.notes_slide.notes_text_frame.text = f"【主讲：{speaker or '汇报人'}】\n{notes}".strip()
 
   if arch == "cover_cutout":
     set_fade(sl)
@@ -1465,7 +1625,7 @@ def _render_slide_into(
     set_morph(sl, 760)
     c_dark = colors_for(True)
     add_rect(sl, 0, 0, 1920, 1080, fill=c_dark["bg"])
-    add_pic_or_placeholder(sl, ct.get("image_path"), 0, 80, 1920, 916, c_dark, "全景实拍底图")
+    add_pic_or_placeholder(sl, ct.get("image_path"), 0, 80, 1920, 916, c_dark, "全景底图")
     coords = [(165, 462, 480, 246), (716, 310, 596, 256), (1148, 636, 616, 240)]
     centers = [(405, 585), (1014, 438), (1456, 756)]
     for ci, card in enumerate(ct.get("cards", [])[:3]):
@@ -1476,7 +1636,9 @@ def _render_slide_into(
       add_tb(sl, cx0 + 28, cy0 + 60, cw0 - 52, 60, card.get("title", ""), pt=18, col=c_dark["ink"], font=template["font_serif"], bold=True)
       add_tb(sl, cx0 + 28, cy0 + 122, cw0 - 52, ch0 - 134, card.get("body", ""), pt=13.5, col=c_dark["muted"], ls=1.48)
     fidx = int(ct.get("focus_index", 0))
-    if not ct.get("spotlight_full", False) and 0 <= fidx < 3:
+    # Prevent single-slide permanent dimming trap (#24): if standalone slide, show all cards lit unless explicitly spotlight_full=False with multi-slide sequence
+    is_full = ct["spotlight_full"] if "spotlight_full" in ct else bool(spotlight_standalone)
+    if not bool(is_full) and 0 <= fidx < 3:
       veil = render_spotlight_veil(asset_dir / "spot_veil.png", c_dark["bg_hx"], c_dark["acc_hx"])
       scx, scy = centers[fidx]
       if veil and Path(veil).exists():
@@ -1519,7 +1681,7 @@ def _render_slide_into(
     add_tb(sl, 88, 92, 1300, 54, ct.get("eyebrow", ""), pt=13, col=c["acc"], bold=True)
     add_tb(sl, 88, 138, 1740, 112, ct.get("title", ""), pt=28, col=c["ink"], font=template["font_serif"], bold=True)
     chart_png = render_dual_curve_chart(ct.get("chart", {}), asset_dir / f"chart_{pg:02d}.png", template, dark)
-    add_pic_or_placeholder(sl, chart_png, 88, 256, 960, 472, c, "趋势对比图表")
+    add_pic_or_placeholder(sl, chart_png, 88, 256, 960, 472, c, "趋势对比图表", is_chart=True)
     active_i = int(ct.get("active_fan_index", 0))
     fans = ct.get("fans", [])
     tucks = [(96, 796, 204, 150, -16.0), (260, 808, 204, 150, -5.0), (424, 820, 204, 150, 6.0)]
@@ -1692,20 +1854,32 @@ def _render_slide_into(
         sl.shapes.add_picture(vn_gif, px(700), px(94), px(102), px(102)).name = "!!vinyl_gif"
       else:
         sl.shapes.add_picture(vn_gif, px(1716), px(862), px(124), px(124)).name = "!!vinyl_gif"
-  if "60-scroll-zoom-reveal" in effs and arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence"):
-    set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:zoom dir="in"/></p:transition>')
-  elif arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence", "gif_ending"):
-    if "01-curtain-doors-split" in effs and arch == "cover_cutout":
-      set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:split orient="vert" inout="out"/></p:transition>')
-    elif "34-camera-shutter-iris" in effs and pg % 3 == 0:
-      set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:wheel spokes="8"/></p:transition>')
-    elif "22-origami-panel-fold" in effs and pg % 4 == 0:
-      set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:blinds dir="vert"/></p:transition>')
-    elif "11-infinite-canvas-pan" in effs and arch == "scroll_timeline":
-      set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:push dir="r"/></p:transition>')
+  if (transition_mode or "auto").lower() in ("auto", "mixed"):
+    if "60-scroll-zoom-reveal" in effs and arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence"):
+      set_std_transition(sl, '<p:zoom dir="in"/>')
+    elif arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence", "gif_ending"):
+      if "01-curtain-doors-split" in effs and arch == "cover_cutout":
+        set_std_transition(sl, '<p:split orient="vert" inout="out"/>')
+      elif "34-camera-shutter-iris" in effs and pg % 3 == 0:
+        set_std_transition(sl, '<p:wheel spokes="8"/>')
+      elif "22-origami-panel-fold" in effs and pg % 4 == 0:
+        set_std_transition(sl, '<p:blinds dir="vert"/>')
+      elif "11-infinite-canvas-pan" in effs and arch == "scroll_timeline":
+        set_std_transition(sl, '<p:push dir="r"/>')
 
 
-def compile_deck_pptx(blueprint: dict[str, Any], template: dict[str, Any], req_card: dict[str, Any] | None, out_pptx: Path, media_manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+def compile_deck_pptx(
+    blueprint: dict[str, Any],
+    template: dict[str, Any],
+    req_card: dict[str, Any] | None,
+    out_pptx: Path,
+    media_manifest: dict[str, Any] | None = None,
+    workdir: Path | None = None,
+    bp_dir: Path | None = None,
+    effect_seed: int | None = None,
+    transition_mode: str = "auto",
+    transition_dur_ms: int | None = None,
+) -> dict[str, Any]:
   from pptx import Presentation
 
   prs = Presentation()
@@ -1715,36 +1889,99 @@ def compile_deck_pptx(blueprint: dict[str, Any], template: dict[str, Any], req_c
 
   target_player = (req_card or {}).get("target_player") or blueprint.get("target_player") or "office"
   is_wps = target_player.lower() == "wps"
-  asset_dir = out_pptx.parent / "_ppt_assets"
+  asset_dir = (workdir if workdir is not None else out_pptx.parent / ".ppt-no-ai") / "assets"
   asset_dir.mkdir(parents=True, exist_ok=True)
 
   credits: list[str] = []
+  attribution_map: dict[str, str] = {}
   if media_manifest:
     for item in media_manifest.get("items", []):
-      if item.get("attribution"):
-        credits.append(item["attribution"])
+      attr = item.get("attribution")
+      if attr:
+        if attr not in credits:
+          credits.append(attr)
+        lp = str(item.get("local_path") or "")
+        if lp:
+          attribution_map[lp] = attr
+          attribution_map[Path(lp).name] = attr
 
   slides_data = blueprint.get("slides", [])
   total = len(slides_data)
   editable_titles = bool((req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
   group_members = list((req_card or {}).get("group_members") or blueprint.get("group_members") or [])
-  seed_val = (req_card or {}).get("effect_seed") or blueprint.get("effect_seed")
-  rng = random.Random(seed_val) if seed_val is not None else random.Random()
+  seed_val = derive_deterministic_seed(blueprint, req_card, cli_seed=effect_seed)
+  reg_raw = (req_card or {}).get("register") or blueprint.get("register")
+  reg_id, reg_recognized = normalize_register(reg_raw)
+  spot_count = sum(1 for s in slides_data if s.get("archetype") == "spotlight_steps")
+
+  downsample_stats: list[dict[str, Any]] = []
+  empty_image_slots: list[dict[str, Any]] = []
+  slide_effects_log: list[dict[str, Any]] = []
+
   for idx, sdata in enumerate(slides_data):
     sl = prs.slides.add_slide(blank)
     arch = sdata.get("archetype", "three_pillars")
-    dark = (sdata.get("theme") or template.get("default_theme", "light")) == "dark"
-    base_effs = pick_stage_random_effects(idx, total, arch, dark, blueprint, req_card, is_wps, rng)
-    effs = choreograph_slide_effects(idx, total, arch, dark, base_effs)
+    rng = random.Random(seed_val + idx * 97)
+    effs = resolve_slide_effects(idx, total, sdata, blueprint, req_card, is_wps=is_wps, rng=rng)
     slide_edit = bool(sdata.get("editable_titles", editable_titles))
-    _render_slide_into(sl, idx, total, sdata, template, asset_dir, is_wps, credits if idx == total - 1 else None, active_effects=effs, editable_titles=slide_edit, group_members=group_members)
+    slide_effects_log.append({
+        "slide": idx + 1,
+        "archetype": arch,
+        "stage": slide_narrative_stage(idx, total, arch),
+        "effects": sorted(effs),
+    })
+    _render_slide_into(
+        sl, idx, total, sdata, template, asset_dir, is_wps,
+        credits=(credits if idx == total - 1 else None),
+        active_effects=effs,
+        editable_titles=slide_edit,
+        group_members=group_members,
+        transition_mode=transition_mode,
+        transition_dur_ms=transition_dur_ms,
+        bp_dir=bp_dir,
+        downsample_stats=downsample_stats,
+        empty_image_slots=empty_image_slots,
+        spotlight_standalone=(spot_count == 1),
+        attribution_map=attribution_map,
+    )
+
+  # Embed provenance metadata in OOXML core_properties (#55)
+  prs.core_properties.category = f"PPT-No-AI | {template['id']} | {reg_id}"
+  if credits:
+    prs.core_properties.comments = "Image Credits: " + "; ".join(credits[:20])
 
   out_pptx.parent.mkdir(parents=True, exist_ok=True)
   prs.save(str(out_pptx))
-  return {"output": str(out_pptx), "slide_count": total, "target_player": target_player, "credits_embedded": len(credits)}
+  return {
+      "output": str(out_pptx),
+      "slide_count": total,
+      "template": template["id"],
+      "target_player": target_player,
+      "best_player": "WPS Office / PowerPoint" if is_wps else "Microsoft PowerPoint 2019+/365 (Morph)",
+      "register": reg_id,
+      "register_recognized": reg_recognized,
+      "effect_seed": seed_val,
+      "slide_effects": slide_effects_log,
+      "downsampled_images": downsample_stats,
+      "empty_image_slots": empty_image_slots,
+      "credits_embedded": len(credits),
+      "asset_dir": str(asset_dir),
+  }
 
 
-def patch_single_slide_pptx(pptx_path: Path, blueprint: dict[str, Any], template: dict[str, Any], req_card: dict[str, Any] | None, slide_num: int, out_pptx: Path) -> dict[str, Any]:
+def patch_single_slide_pptx(
+    pptx_path: Path,
+    blueprint: dict[str, Any],
+    template: dict[str, Any],
+    req_card: dict[str, Any] | None,
+    slide_num: int,
+    out_pptx: Path,
+    workdir: Path | None = None,
+    bp_dir: Path | None = None,
+    effect_seed: int | None = None,
+    transition_mode: str = "auto",
+    transition_dur_ms: int | None = None,
+) -> dict[str, Any]:
   """Hot-patch slide_num (1-based) in-place inside an existing PPTX without disturbing remaining slides."""
   from pptx import Presentation
 
@@ -1762,19 +1999,28 @@ def patch_single_slide_pptx(pptx_path: Path, blueprint: dict[str, Any], template
 
   target_player = (req_card or {}).get("target_player") or blueprint.get("target_player") or "office"
   is_wps = target_player.lower() == "wps"
-  asset_dir = out_pptx.parent / "_ppt_assets"
+  asset_dir = (workdir if workdir is not None else out_pptx.parent / ".ppt-no-ai") / "assets"
   asset_dir.mkdir(parents=True, exist_ok=True)
 
   sdata = slides_data[slide_num - 1]
-  arch = sdata.get("archetype", "three_pillars")
-  dark = (sdata.get("theme") or template.get("default_theme", "light")) == "dark"
-  rng = random.Random()
-  effs = choreograph_slide_effects(slide_num - 1, len(slides_data), arch, dark, pick_stage_random_effects(slide_num - 1, len(slides_data), arch, dark, blueprint, req_card, is_wps, rng))
+  seed_val = derive_deterministic_seed(blueprint, req_card, cli_seed=effect_seed)
+  rng = random.Random(seed_val + (slide_num - 1) * 97)
+  effs = resolve_slide_effects(slide_num - 1, len(slides_data), sdata, blueprint, req_card, is_wps=is_wps, rng=rng)
   editable_titles = bool(sdata.get("editable_titles") or (req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
   group_members = list((req_card or {}).get("group_members") or blueprint.get("group_members") or [])
-  _render_slide_into(sl, slide_num - 1, len(slides_data), sdata, template, asset_dir, is_wps, active_effects=effs, editable_titles=editable_titles, group_members=group_members)
+  spot_count = sum(1 for s in slides_data if s.get("archetype") == "spotlight_steps")
+  _render_slide_into(
+      sl, slide_num - 1, len(slides_data), sdata, template, asset_dir, is_wps,
+      active_effects=effs,
+      editable_titles=editable_titles,
+      group_members=group_members,
+      transition_mode=transition_mode,
+      transition_dur_ms=transition_dur_ms,
+      bp_dir=bp_dir,
+      spotlight_standalone=(spot_count == 1),
+  )
   prs.save(str(out_pptx))
-  return {"patched_slide": slide_num, "output": str(out_pptx)}
+  return {"patched_slide": slide_num, "output": str(out_pptx), "effects": sorted(effs)}
 
 
 def build_standalone_html(blueprint: dict[str, Any], template: dict[str, Any], out_html: Path) -> str:

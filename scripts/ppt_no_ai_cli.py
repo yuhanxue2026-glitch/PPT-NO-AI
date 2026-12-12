@@ -2,13 +2,16 @@
 """PPT — No AI CLI Engine.
 
 Subcommands:
+  doctor               Check python/WindowsApps stub, uv, PowerPoint COM, CJK fonts & ACL write access
+  debug                Inspect generated PPTX + .ppt-no-ai build report without reading source code
   init-card            Create/normalize requirement_card.json (unified 10-question intake)
   list-templates       Filter 70 parameterized OFL templates & optional swatch gallery
-  fetch-media          Rate-limited CC0/commercial photo fetcher + quality & redline filters
-  validate-blueprint   Cross-model JSON repair, weighted slot limit checks & rubric verification
+  fetch-media          Rate-limited CC0/commercial photo fetcher + error classification & redline guard
+  validate-blueprint   Read-only validator (use --fix to emit blueprint.applied.json without altering source)
   build-pptx           Deterministic 1920x1080 Office Morph / WPS compatible PPTX compiler
+  auto-build           Isolated one-shot pipeline (.ppt-no-ai workdir, seed, transition, COM/geometry QA)
   patch-slide          Hot-patch a single slide in-place without regenerating full deck
-  audit-pptx           6-dimension inspection (COM/geometric overflow, prompt leaks, citations, WCAG, WPS)
+  audit-pptx           7-dimension inspection (COM/geometry, leaks, citations, WCAG, WPS, visual sanity)
   export-deliverables  Export HTML, per-speaker script, PDF, 16:9 & Douyin 9:16 60fps MP4
 """
 
@@ -38,35 +41,65 @@ REFS_DIR = REPO_DIR / "references"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 
-def _ensure_runtime_deps(argv: list[str]) -> None:
-  """Zero-spin auto-bootstrap for dsh / WorkBuddy / Doubao Work plain-python invocations."""
-  if os.environ.get("PPT_NO_AI_BOOTSTRAPPED") == "1":
-    return
-  cmd = argv[0] if argv else ""
-  needs_pptx = cmd in ("auto-build", "build-pptx", "patch-slide", "audit-pptx", "export-deliverables")
-  needs_pil = needs_pptx or cmd == "fetch-media" or "--gallery-out" in argv
-  missing_pptx = needs_pptx and importlib.util.find_spec("pptx") is None
-  missing_pil = needs_pil and importlib.util.find_spec("PIL") is None
-  if not (missing_pptx or missing_pil):
-    return
-  # 1. Prefer uv if available on PATH or ~/.local/bin (Windows dsh / WorkBuddy)
+def _is_windows_store_stub(exe_path: str) -> bool:
+  low = (exe_path or "").lower()
+  if os.name != "nt":
+    return False
+  return "windowsapps" in low or (Path(exe_path).exists() and Path(exe_path).stat().st_size == 0)
+
+
+def _find_uv_bin() -> str | None:
   uv_bin = shutil.which("uv")
   if not uv_bin:
     cand = Path.home() / ".local" / "bin" / ("uv.exe" if os.name == "nt" else "uv")
     if cand.exists():
       uv_bin = str(cand)
+  return uv_bin
+
+
+def _ensure_runtime_deps(argv: list[str]) -> None:
+  """Zero-spin auto-bootstrap with explicit WindowsApps stub detection & diagnostic errors."""
+  if os.environ.get("PPT_NO_AI_BOOTSTRAPPED") == "1":
+    return
+  cmd = argv[0] if argv else ""
+  if cmd in ("doctor", "--help", "-h"):
+    return
+  needs_pptx = cmd in ("auto-build", "build-pptx", "patch-slide", "audit-pptx", "debug", "export-deliverables")
+  needs_pil = needs_pptx or cmd == "fetch-media" or "--gallery-out" in argv
+  missing_pptx = needs_pptx and importlib.util.find_spec("pptx") is None
+  missing_pil = needs_pil and importlib.util.find_spec("PIL") is None
+  is_stub = _is_windows_store_stub(sys.executable)
+  if not (missing_pptx or missing_pil or is_stub):
+    return
+  uv_bin = _find_uv_bin()
   if uv_bin:
     env = dict(os.environ)
     env["PPT_NO_AI_BOOTSTRAPPED"] = "1"
     proc = subprocess.run([uv_bin, "run", "--with", "python-pptx", "--with", "pillow", "python", "-B", str(Path(__file__).resolve()), *argv], env=env, check=False)
     sys.exit(proc.returncode)
-  # 2. Fallback to pip install once inside cloud sandboxes (e.g. Doubao Work)
-  pkgs = []
-  if missing_pptx:
-    pkgs.append("python-pptx")
-  if missing_pil:
-    pkgs.append("pillow")
-  subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *pkgs], check=False)
+  if is_stub:
+    msg = {
+        "ok": False,
+        "error_type": "windows_store_python_stub",
+        "python_executable": sys.executable,
+        "fix": "WindowsApps python.exe is an empty Store stub and uv was not found. Install uv or pass explicit uv.exe path.",
+    }
+    print(json.dumps(msg, ensure_ascii=False), file=sys.stderr)
+    sys.exit(2)
+  # Fallback pip install inside cloud sandboxes (e.g. Doubao Work)
+  pkgs = [p for cond, p in [(missing_pptx, "python-pptx"), (missing_pil, "pillow")] if cond]
+  if pkgs:
+    pip_res = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *pkgs], capture_output=True, text=True, check=False)
+    if pip_res.returncode != 0:
+      msg = {
+          "ok": False,
+          "error_type": "dependency_install_failed",
+          "missing": pkgs,
+          "stderr": (pip_res.stderr or "")[:400],
+          "fix": "Run with: uv run --with python-pptx --with pillow python <script> ...",
+      }
+      print(json.dumps(msg, ensure_ascii=False), file=sys.stderr)
+      sys.exit(2)
 
 
 if __name__ == "__main__":
@@ -137,9 +170,9 @@ class RateLimitedClient:
         except OSError:
           body = str(e.reason)
         raise RuntimeError(f"HTTP {e.code} from {url}: {body}") from e
-      except urllib_error.URLError as e:
+      except (urllib_error.URLError, OSError) as e:
         if attempt == retries - 1:
-          raise RuntimeError(f"Network error connecting to {url}: {e}") from e
+          raise RuntimeError(f"Network/SSL error connecting to {url}: {e}") from e
         time.sleep(2 ** attempt)
 
   def download_binary(self, url: str, dest: Path, retries: int = 3) -> Path:
@@ -163,7 +196,7 @@ class RateLimitedClient:
           time.sleep(2 ** attempt)
           continue
         raise RuntimeError(f"HTTP {e.code} downloading {url}") from e
-      except urllib_error.URLError as e:
+      except (urllib_error.URLError, OSError) as e:
         if attempt == retries - 1:
           raise RuntimeError(f"Failed downloading {url}: {e}") from e
         time.sleep(2 ** attempt)
@@ -217,6 +250,166 @@ def load_effects() -> list[dict[str, Any]]:
 
 def recommend_effect_pack(discipline: str, target_player: str) -> str:
   return "stage-random-wps" if target_player.lower() == "wps" else "stage-random-auto"
+
+
+def resolve_workdir(out_file_or_dir: Path, explicit_workdir: str = "", task_id: str = "") -> Path:
+  """Isolate all intermediate assets/reports inside .ppt-no-ai/ instead of polluting workspace root."""
+  if explicit_workdir:
+    base = Path(explicit_workdir)
+  else:
+    parent = out_file_or_dir if out_file_or_dir.is_dir() else out_file_or_dir.parent
+    base = parent / ".ppt-no-ai"
+  if task_id:
+    safe_tid = re.sub(r"[^A-Za-z0-9._-]+", "_", task_id).strip("_")
+    if safe_tid:
+      base = base / safe_tid
+  base.mkdir(parents=True, exist_ok=True)
+  return base
+
+
+def _emit_stage(stage: str, msg: str) -> None:
+  print(f"[ppt-no-ai:{stage}] {msg}", file=sys.stderr, flush=True)
+
+
+def _probe_powerpoint_com(timeout_sec: int = 8) -> dict[str, Any]:
+  if os.name != "nt":
+    return {"available": False, "reason": "non_windows_os"}
+  cmd = [
+      "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+      "$ErrorActionPreference='Stop'; try { $p = New-Object -ComObject PowerPoint.Application; $v = $p.Version; $p.Quit(); Write-Output $v } catch { Write-Error $_.Exception.Message; exit 1 }",
+  ]
+  try:
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_sec, check=False)
+    if proc.returncode == 0 and proc.stdout.strip():
+      return {"available": True, "version": proc.stdout.strip()}
+    return {"available": False, "reason": (proc.stderr or proc.stdout or "com_init_failed").strip()[:220]}
+  except subprocess.TimeoutExpired:
+    return {"available": False, "reason": f"com_probe_timeout_{timeout_sec}s"}
+  except Exception as e:
+    return {"available": False, "reason": str(e)}
+
+
+def cmd_doctor(args: argparse.Namespace) -> None:
+  """Preflight diagnostic command checking Python stub, uv, deps, fonts, PowerPoint COM, ACL & optional network."""
+  wd_raw = Path(args.workdir) if args.workdir else Path.cwd() / ".ppt-no-ai"
+  writable = False
+  acl_err = ""
+  try:
+    wd_raw.mkdir(parents=True, exist_ok=True)
+    probe = wd_raw / "_doctor_write_test.tmp"
+    probe.write_text("ok", encoding="utf-8")
+    probe.unlink(missing_ok=True)
+    writable = True
+  except Exception as e:
+    acl_err = str(e)
+
+  is_ascii_path = True
+  try:
+    str(wd_raw.resolve()).encode("ascii")
+  except UnicodeEncodeError:
+    is_ascii_path = False
+
+  font_path = render_engine.resolve_font_path("Noto Sans SC")
+  com_info = _probe_powerpoint_com(timeout_sec=10) if not args.skip_com else {"available": False, "reason": "skipped_by_flag"}
+  net_probe: dict[str, Any] = {"checked": False}
+  if args.network:
+    net_probe["checked"] = True
+    try:
+      req = urllib_request.Request("https://api.openverse.org/v1/images/?q=tree&page_size=1", headers={"User-Agent": "PPT-No-AI-Doctor/2.4"})
+      with urllib_request.urlopen(req, timeout=8) as r:
+        net_probe["openverse_status"] = r.status
+    except Exception as e:
+      net_probe["openverse_error"] = str(e)[:180]
+
+  ver_file = REPO_DIR / ".skill_version.json"
+  ver_meta = json.loads(ver_file.read_text(encoding="utf-8")) if ver_file.exists() else {}
+  is_stub = _is_windows_store_stub(sys.executable)
+  uv_bin = _find_uv_bin()
+  pptx_ok = importlib.util.find_spec("pptx") is not None
+  pil_ok = importlib.util.find_spec("PIL") is not None
+
+  recs: list[str] = []
+  if is_stub and uv_bin:
+    recs.append(f"Use `uv run --with python-pptx --with pillow python ...` instead of bare `python` (Store stub at {sys.executable}).")
+  elif is_stub and not uv_bin:
+    recs.append("Install `uv` (`irm https://astral.sh/uv/install.ps1 | iex`) because bare `python` is a Windows Store stub.")
+  if not is_ascii_path:
+    recs.append("Non-ASCII path detected; if restricted sandbox ACL blocks PowerShell/COM, pass `--no-com` and an ASCII `--workdir`.")
+  if not com_info.get("available"):
+    recs.append("PowerPoint COM unavailable; `auto-build` will automatically run pure-Python geometry QA (`qa_level: geometry_only`).")
+  if not font_path:
+    recs.append("No system CJK TrueType font found; use `--editable-titles` so native textboxes carry explicit <a:ea> fonts.")
+
+  report = {
+      "skill": "ppt-no-ai",
+      "skill_dir": str(REPO_DIR),
+      "version_stamp": ver_meta or {"version": "2.4.0"},
+      "python_executable": sys.executable,
+      "is_windows_store_stub": is_stub,
+      "uv_path": uv_bin or "",
+      "packages": {"python_pptx": pptx_ok, "pillow": pil_ok},
+      "cjk_font": {"resolved": bool(font_path), "path": font_path or ""},
+      "powerpoint_com": com_info,
+      "recommended_player": "office" if com_info.get("available") else "wps",
+      "recommended_qa_flag": "" if com_info.get("available") else "--no-com",
+      "workdir": {"path": str(wd_raw.resolve()), "writable": writable, "ascii_only": is_ascii_path, "acl_error": acl_err},
+      "network": net_probe,
+      "recommendations": recs,
+  }
+  if args.output:
+    write_json(report, Path(args.output))
+  else:
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
+def cmd_debug(args: argparse.Namespace) -> None:
+  """Inspect a compiled PPTX + optional build_report without reading source Python files (#28)."""
+  import zipfile
+  from pptx import Presentation
+
+  pptx_path = Path(args.pptx).resolve()
+  prs = Presentation(str(pptx_path))
+  wd = Path(args.workdir) if args.workdir else pptx_path.parent / ".ppt-no-ai"
+  build_rep_path = wd / "build_report.json"
+  build_rep = json.loads(build_rep_path.read_text(encoding="utf-8")) if build_rep_path.exists() else {}
+
+  media_sizes: list[dict[str, Any]] = []
+  slide_xml_info: list[dict[str, Any]] = []
+  with zipfile.ZipFile(pptx_path) as zf:
+    for zi in zf.infolist():
+      if zi.filename.startswith("ppt/media/"):
+        media_sizes.append({"file": zi.filename, "kb": round(zi.file_size / 1024, 1)})
+    for idx in range(1, len(prs.slides) + 1):
+      sname = f"ppt/slides/slide{idx}.xml"
+      xml = zf.read(sname).decode("utf-8", errors="ignore") if sname in zf.namelist() else ""
+      sl = prs.slides[idx - 1]
+      special_shapes = [sh.name for sh in sl.shapes if sh.name and sh.name.startswith("!!")]
+      slide_xml_info.append({
+          "slide": idx,
+          "shapes": len(sl.shapes),
+          "special_layers": special_shapes,
+          "has_morph": "p159:morph" in xml,
+          "has_zoom": "<p:zoom" in xml,
+          "has_timing": "<p:timing" in xml,
+          "has_notes": bool(sl.has_notes_slide and sl.notes_slide.notes_text_frame.text.strip()),
+      })
+
+  out = {
+      "pptx": str(pptx_path),
+      "pptx_size_mb": round(pptx_path.stat().st_size / (1024 * 1024), 2),
+      "slide_count": len(prs.slides),
+      "core_category": prs.core_properties.category,
+      "core_comments": prs.core_properties.comments,
+      "media_count": len(media_sizes),
+      "largest_media_kb": sorted(media_sizes, key=lambda x: x["kb"], reverse=True)[:8],
+      "slides": slide_xml_info,
+      "build_report_found": build_rep_path.exists(),
+      "build_report": build_rep,
+  }
+  if args.output:
+    write_json(out, Path(args.output))
+  else:
+    print(json.dumps(out, ensure_ascii=False, indent=2))
 
 
 def find_template(tpl_id: str | None, discipline: str | None = None, seed_text: str = "", family: str | None = None) -> dict[str, Any]:
@@ -386,6 +579,26 @@ def _image_quality_check(img_path: Path, min_width: int) -> tuple[bool, str, dic
     return False, f"corrupt_image ({e})", {}
 
 
+def _classify_net_err(exc: Exception) -> str:
+  s = str(exc).lower()
+  if "429" in s or "rate limit" in s:
+    return "rate_limit"
+  if "ssl" in s or "eof" in s or "certificate" in s:
+    return "ssl_error"
+  if "timed out" in s or "timeout" in s:
+    return "timeout"
+  if "http" in s:
+    return "http_error"
+  return "network_error"
+
+
+def _portable_local_path(dest: Path, base_dir: Path) -> str:
+  try:
+    return dest.resolve().relative_to(base_dir.resolve()).as_posix()
+  except ValueError:
+    return str(dest)
+
+
 def cmd_fetch_media(args: argparse.Namespace) -> None:
   blacklist = json.loads((REFS_DIR / "prompt_leak_blacklist.json").read_text(encoding="utf-8"))
   qlow = args.query.lower()
@@ -393,8 +606,10 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
     if kw.lower() in qlow:
       res = {
           "status": "blocked_redline",
+          "error_type": "blocked_redline",
           "query": args.query,
-          "reason": f"Matched compliance redline keyword '{kw}'. 中国地图及国徽国旗类图片禁止自动抓取网图，请用户使用自然资源部标准地图或官方规范素材。",
+          "blocked_reason": f"Matched compliance redline keyword '{kw}'. 中国地图及国徽国旗类图片禁止自动抓取网图。",
+          "suggestions": ["改搜非地图类实景关键词（如 'landscape skyline' / 'campus architecture'）", "如需标准地图，请用户提供具备审图号的自然资源部标准地图本地文件。"],
           "items": [],
       }
       write_json(res, Path(args.output))
@@ -402,11 +617,15 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
       sys.exit(1)
 
   out_json = Path(args.output)
-  media_dir = out_json.parent / "media"
+  wd = resolve_workdir(out_json, getattr(args, "workdir", ""), getattr(args, "task_id", ""))
+  media_dir = Path(args.out_dir) if getattr(args, "out_dir", "") else (wd / "media")
   media_dir.mkdir(parents=True, exist_ok=True)
   client = RateLimitedClient(rps=1.0)
   items: list[dict[str, Any]] = []
-  errors: list[str] = []
+  errors: list[dict[str, str]] = []
+
+  def _append_err(src: str, exc: Exception) -> None:
+    errors.append({"source": src, "type": _classify_net_err(exc), "detail": str(exc)[:240]})
 
   # 1. Optional Pexels (if API key configured)
   pexels_key = os.environ.get("PEXELS_API_KEY", "").strip()
@@ -420,10 +639,9 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
         src_url = ph.get("src", {}).get("large2x") or ph.get("src", {}).get("original")
         if not src_url:
           continue
-        fname = f"pexels_{ph.get('id')}.jpg"
-        dest = media_dir / fname
+        dest = media_dir / f"pexels_{ph.get('id')}.jpg"
         client.download_binary(src_url, dest)
-        ok, reason, meta = _image_quality_check(dest, args.min_width)
+        ok, _, meta = _image_quality_check(dest, args.min_width)
         if not ok:
           dest.unlink(missing_ok=True)
           continue
@@ -434,12 +652,13 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
             "author": author,
             "license": "Pexels License (Free commercial use)",
             "source_url": ph.get("url", src_url),
-            "local_path": str(dest),
+            "local_path": _portable_local_path(dest, out_json.parent),
+            "abs_path": str(dest.resolve()),
             "attribution": f"Photo by {author} via Pexels",
             "meta": meta,
         })
     except Exception as e:
-      errors.append(f"pexels: {e}")
+      _append_err("pexels", e)
 
   # 2. Zero-Key Primary Source A: Openverse (CC0 / Public Domain / CC-BY)
   if len(items) < args.limit:
@@ -463,7 +682,7 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
           client.download_binary(src_url, dest)
         except Exception:
           continue
-        ok, reason, meta = _image_quality_check(dest, args.min_width)
+        ok, _, meta = _image_quality_check(dest, args.min_width)
         if not ok:
           dest.unlink(missing_ok=True)
           continue
@@ -475,12 +694,13 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
             "author": author,
             "license": lic,
             "source_url": ph.get("foreign_landing_url") or src_url,
-            "local_path": str(dest),
+            "local_path": _portable_local_path(dest, out_json.parent),
+            "abs_path": str(dest.resolve()),
             "attribution": f"\"{ph.get('title') or args.query}\" by {author} ({lic})",
             "meta": meta,
         })
     except Exception as e:
-      errors.append(f"openverse: {e}")
+      _append_err("openverse", e)
 
   # 3. Zero-Key Primary Source B: Wikimedia Commons
   if len(items) < args.limit:
@@ -527,25 +747,29 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
             "author": author,
             "license": lic_short,
             "source_url": ii.get("descriptionurl") or src_url,
-            "local_path": str(dest),
+            "local_path": _portable_local_path(dest, out_json.parent),
+            "abs_path": str(dest.resolve()),
             "attribution": f"{p.get('title', '').replace('File:', '')} by {author} ({lic_short})",
             "meta": meta,
         })
     except Exception as e:
-      errors.append(f"wikimedia: {e}")
+      _append_err("wikimedia", e)
 
+  status = "ok" if items else (errors[0]["type"] if errors else "no_results")
   res = {
-      "status": "ok" if items else "no_results",
+      "status": status,
       "query": args.query,
+      "media_dir": str(media_dir),
       "count": len(items),
       "errors": errors,
+      "hint": "Network/SSL failure hitting external API; check proxy/DNS or proceed with pure-typography layout." if errors and not items else "",
       "items": items,
   }
   write_json(res, out_json)
 
 
 # ==========================================================
-# Subcommand 4: validate-blueprint (Cross-Model Self-Healing Validator)
+# Subcommand 4: validate-blueprint (Read-Only Default Validator)
 # ==========================================================
 SLOT_LIMITS = {
     "cover_cutout": {"hero_title": 16, "eyebrow": 56, "subtitle": 52, "tagline": 88, "seal_text": 8},
@@ -561,13 +785,13 @@ SLOT_LIMITS = {
     "gif_ending": {"eyebrow": 40, "hero_title": 18, "subtitle": 32, "footer_line": 74},
     "references_grid": {"eyebrow": 44, "title": 72},
 }
+STRICT_SHORT_SLOTS = {"hero_title", "seal_text", "art_title", "heading", "right_title", "title", "pill_title"}
 
 
 def cmd_validate_blueprint(args: argparse.Namespace) -> None:
   bp_path = Path(args.blueprint)
-  blueprint, repairs = load_json_tolerant(bp_path, auto_fix=args.auto_fix)
-  if args.auto_fix and repairs:
-    bp_path.write_text(json.dumps(blueprint, ensure_ascii=False, indent=2), encoding="utf-8")
+  do_fix = bool(getattr(args, "fix", False) or getattr(args, "auto_fix", False))
+  blueprint, repairs = load_json_tolerant(bp_path, auto_fix=True)
 
   blacklist = json.loads((REFS_DIR / "prompt_leak_blacklist.json").read_text(encoding="utf-8"))
   leak_terms = blacklist.get("production_leak_terms", [])
@@ -586,13 +810,16 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
     if limit is not None:
       w = text_weight(val)
       if w > limit:
+        excess_hz = math.ceil((w - limit) / 2)
         errors.append({
             "slide": sidx,
             "type": "TEXT_OVERFLOW_RISK",
             "field": field,
             "units": w,
             "limit": limit,
-            "fix": f"第 {sidx} 页字段 '{field}' 超长（{w}/{limit} 单位），请精简约 {math.ceil((w - limit) / 2)} 个汉字。",
+            "excess_units": w - limit,
+            "excess_hanzi": excess_hz,
+            "fix": f"第 {sidx} 页字段 '{field}' 超长（{w}/{limit} 单位，超出约 {excess_hz} 个汉字），请精简至 {limit // 2} 汉字内。",
         })
     for m in re.findall(r"\[(\d+)\]", val):
       cited_nums.add(m)
@@ -606,11 +833,20 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
   if args.requirement and Path(args.requirement).exists():
     req_data, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
   target_player = (req_data or {}).get("target_player") or blueprint.get("target_player") or "office"
+  is_wps = target_player.lower() == "wps"
+  reg_raw = (req_data or {}).get("register") or blueprint.get("register")
+  reg_id, reg_ok = render_engine.normalize_register(reg_raw)
+  if reg_raw and not reg_ok:
+    warnings.append({"type": "UNKNOWN_REGISTER", "raw": reg_raw, "fallback": reg_id, "allowed": list(render_engine.CANONICAL_REGISTERS.keys())})
 
+  total_slides = len(slides)
   for idx, sdata in enumerate(slides, 1):
-    for eid in render_engine.resolve_slide_effects(sdata, blueprint, req_data):
-      if eid not in valid_eff_ids:
+    # Validate explicit effects if present, otherwise resolve cleanly via canonical single-source resolver
+    for eid in (sdata.get("effects") or []):
+      if str(eid) not in valid_eff_ids:
         warnings.append({"slide": idx, "type": "UNKNOWN_EFFECT_ID", "effect": eid, "fix": "请从 references/effects_60.json 的 60 项特效中选择标准 ID。"})
+    _ = render_engine.resolve_slide_effects(idx - 1, total_slides, sdata, blueprint, req_data, is_wps=is_wps)
+
     arch = sdata.get("archetype", "")
     if arch not in SLOT_LIMITS:
       errors.append({"slide": idx, "type": "UNKNOWN_ARCHETYPE", "archetype": arch, "fix": f"请从 {list(SLOT_LIMITS.keys())} 中选择。"})
@@ -621,7 +857,6 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
     check_str(idx, "section", sdata.get("section", ""), 68)
     check_str(idx, "footnote", sdata.get("footnote", ""), 190)
 
-    # Nested item checks
     for k, it in enumerate(ct.get("items", [])):
       if isinstance(it, dict):
         if "citation" in it:
@@ -630,18 +865,32 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
             ref_nums.add(m.group(1))
           check_str(idx, f"items[{k}].citation", it.get("citation", ""), 196)
         else:
-          check_str(idx, f"items[{k}].heading", it.get("heading", ""), 32)
-          check_str(idx, f"items[{k}].body", it.get("body", ""), 132)
+          check_str(idx, f"items[{k}].heading", it.get("heading", ""), 48)
+          check_str(idx, f"items[{k}].body", it.get("body", ""), 180)
     for k, pil in enumerate(ct.get("pillars", [])):
       check_str(idx, f"pillars[{k}].title", pil.get("title", ""), 52)
       check_str(idx, f"pillars[{k}].body", pil.get("body", ""), 196)
     for k, card in enumerate(ct.get("cards", [])):
-      check_str(idx, f"cards[{k}].title", card.get("title", ""), 34)
-      check_str(idx, f"cards[{k}].body", card.get("body") or card.get("desc", ""), 80)
+      check_str(idx, f"cards[{k}].title", card.get("title", ""), 36)
+      check_str(idx, f"cards[{k}].body", card.get("body") or card.get("desc", ""), 130)
 
   missing_refs = sorted(cited_nums - ref_nums, key=int) if cited_nums else []
   if missing_refs and ref_nums:
     warnings.append({"type": "MISSING_REF_ENTRIES", "missing": missing_refs, "fix": "正文/脚注引用了编号，但末尾 references_grid 中缺少对应条目"})
+
+  applied_copy = ""
+  if do_fix:
+    heal = _heal_blueprint_copy(blueprint, trim_long_body=True)
+    if getattr(args, "in_place", False):
+      bp_path.write_text(json.dumps(blueprint, ensure_ascii=False, indent=2), encoding="utf-8")
+      applied_copy = str(bp_path)
+    else:
+      wd = resolve_workdir(Path(args.output))
+      ap = wd / f"{bp_path.stem}.applied.json"
+      ap.write_text(json.dumps(blueprint, ensure_ascii=False, indent=2), encoding="utf-8")
+      applied_copy = str(ap)
+    if heal["trim_log"]:
+      warnings.append({"type": "APPLIED_TRIMS", "trim_log": heal["trim_log"]})
 
   rubric_coverage: list[dict[str, Any]] = []
   if args.requirement and Path(args.requirement).exists():
@@ -663,7 +912,10 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
 
   report = {
       "valid": len(errors) == 0,
+      "read_only_source": not bool(getattr(args, "in_place", False)),
+      "applied_copy": applied_copy,
       "slide_count": len(slides),
+      "register": reg_id,
       "json_repairs_applied": repairs,
       "error_count": len(errors),
       "warning_count": len(warnings),
@@ -679,29 +931,74 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
 # ==========================================================
 # Subcommand 5 & 6: build-pptx & patch-slide
 # ==========================================================
+def _resolve_template_for_build(args: argparse.Namespace, bp: dict[str, Any], req: dict[str, Any] | None) -> dict[str, Any]:
+  cli_fam = getattr(args, "family", "")
+  tpl_id = getattr(args, "template", "") or (None if cli_fam else (bp.get("template_id") or (req or {}).get("template_id")))
+  fam = cli_fam or bp.get("style_family") or bp.get("family") or (req or {}).get("style_family") or (req or {}).get("family")
+  disc = (req or {}).get("discipline") or bp.get("discipline")
+  seed_txt = bp.get("deck_title") or bp.get("topic") or (req or {}).get("topic") or ""
+  return find_template(tpl_id, disc, seed_text=seed_txt, family=fam)
+
+
+def _auto_load_media(explicit_media: str, bp_path: Path, wd: Path) -> dict[str, Any] | None:
+  if explicit_media and Path(explicit_media).exists():
+    data, _ = load_json_tolerant(Path(explicit_media), auto_fix=True)
+    return data
+  merged_items: list[dict[str, Any]] = []
+  seen_paths: set[str] = set()
+  for cand_dir in (wd, bp_path.parent):
+    if not cand_dir.exists():
+      continue
+    for mp in sorted(cand_dir.glob("media*.json")):
+      try:
+        d, _ = load_json_tolerant(mp, auto_fix=True)
+        for it in d.get("items", []):
+          k = str(it.get("abs_path") or it.get("local_path") or it.get("source_url") or "")
+          if k and k not in seen_paths:
+            seen_paths.add(k)
+            merged_items.append(it)
+      except Exception:
+        pass
+  return {"items": merged_items} if merged_items else None
+
+
 def _load_build_inputs(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
-  bp, _ = load_json_tolerant(Path(args.blueprint), auto_fix=True)
+  bp_path = Path(args.blueprint)
+  bp, _ = load_json_tolerant(bp_path, auto_fix=True)
   req = None
   if getattr(args, "requirement", None) and Path(args.requirement).exists():
     req, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
-  tpl_id = getattr(args, "template", None) or bp.get("template_id") or (req or {}).get("template_id")
-  disc = (req or {}).get("discipline")
-  tpl = find_template(tpl_id, disc)
-  media = None
-  if getattr(args, "media", None) and Path(args.media).exists():
-    media, _ = load_json_tolerant(Path(args.media), auto_fix=True)
+  tpl = _resolve_template_for_build(args, bp, req)
+  wd = resolve_workdir(Path(args.output), getattr(args, "workdir", ""), getattr(args, "task_id", ""))
+  media = _auto_load_media(getattr(args, "media", ""), bp_path, wd)
   return bp, tpl, req, media
 
 
 def cmd_build_pptx(args: argparse.Namespace) -> None:
   bp, tpl, req, media = _load_build_inputs(args)
-  res = render_engine.compile_deck_pptx(bp, tpl, req, Path(args.output), media)
+  wd = resolve_workdir(Path(args.output), getattr(args, "workdir", ""), getattr(args, "task_id", ""))
+  res = render_engine.compile_deck_pptx(
+      bp, tpl, req, Path(args.output), media,
+      workdir=wd,
+      bp_dir=Path(args.blueprint).resolve().parent,
+      effect_seed=getattr(args, "seed", None),
+      transition_mode=getattr(args, "transition", "auto"),
+      transition_dur_ms=getattr(args, "transition_duration", None),
+  )
   print(f"Success! Built PPTX: {res['output']} ({res['slide_count']} slides, player={res['target_player']})")
 
 
 def cmd_patch_slide(args: argparse.Namespace) -> None:
   bp, tpl, req, _ = _load_build_inputs(args)
-  res = render_engine.patch_single_slide_pptx(Path(args.pptx), bp, tpl, req, args.slide, Path(args.output))
+  wd = resolve_workdir(Path(args.output), getattr(args, "workdir", ""), getattr(args, "task_id", ""))
+  res = render_engine.patch_single_slide_pptx(
+      Path(args.pptx), bp, tpl, req, args.slide, Path(args.output),
+      workdir=wd,
+      bp_dir=Path(args.blueprint).resolve().parent,
+      effect_seed=getattr(args, "seed", None),
+      transition_mode=getattr(args, "transition", "auto"),
+      transition_dur_ms=getattr(args, "transition_duration", None),
+  )
   print(f"Success! Patched slide {res['patched_slide']} -> {res['output']}")
 
 
@@ -736,58 +1033,64 @@ def _trim_to_weight(text: str, limit: int) -> str:
   return out or str(text)[: max(1, limit // 2)]
 
 
-def _heal_blueprint_inplace(bp: dict[str, Any]) -> dict[str, int]:
-  """Self-heal aliased archetypes, minor slot overflows, and leak terms so agents never spin-loop in Stage 2."""
-  trimmed = 0
-  aliased = 0
+def _heal_blueprint_copy(bp: dict[str, Any], trim_long_body: bool = False) -> dict[str, Any]:
+  """Self-heal aliased archetypes and prompt leaks cleanly into an applied copy. Never silently truncates short titles/seals or mutates notes (#15, #16)."""
+  aliased: list[dict[str, Any]] = []
+  stripped_leaks = 0
+  trim_log: list[dict[str, Any]] = []
   try:
     blacklist = json.loads((REFS_DIR / "prompt_leak_blacklist.json").read_text(encoding="utf-8"))
     leak_terms = blacklist.get("production_leak_terms", [])
   except Exception:
     leak_terms = []
 
-  for sdata in bp.get("slides", []):
+  for sidx, sdata in enumerate(bp.get("slides", []), 1):
     arch = str(sdata.get("archetype", "three_pillars")).strip()
     if arch not in SLOT_LIMITS:
       mapped = ARCHETYPE_ALIASES.get(arch.lower(), "three_pillars")
+      aliased.append({"slide": sidx, "from": arch, "to": mapped})
       sdata["archetype"] = mapped
       arch = mapped
-      aliased += 1
     ct = sdata.setdefault("content", {})
     for k, v in list(ct.items()):
       if isinstance(v, str):
         for lt in leak_terms:
           if lt in v:
             v = v.replace(lt, "").strip()
+            stripped_leaks += 1
         ct[k] = v
-    for fld, lim in SLOT_LIMITS.get(arch, {}).items():
-      v = ct.get(fld)
-      if isinstance(v, str) and text_weight(v) > lim:
-        old_notes = str(sdata.get("notes") or "")
-        if v not in old_notes:
-          sdata["notes"] = (old_notes + ("\n" if old_notes else "") + v).strip()
-        ct[fld] = _trim_to_weight(v, lim)
-        trimmed += 1
-    for list_key, sub_limits in [
-        ("pillars", {"kicker": 36, "title": 44, "body": 190, "footer_tag": 24}),
-        ("items", {"period": 28, "heading": 48, "body": 180}),
-        ("cards", {"tag": 24, "title": 36, "desc": 96, "body": 130}),
-    ]:
-      if isinstance(ct.get(list_key), list):
-        for entry in ct[list_key]:
-          if isinstance(entry, dict):
-            for sk, slim in sub_limits.items():
-              sv = entry.get(sk)
-              if isinstance(sv, str) and text_weight(sv) > slim:
-                entry[sk] = _trim_to_weight(sv, slim)
-                trimmed += 1
-  return {"auto_trimmed": trimmed, "aliased_archetypes": aliased}
+    if trim_long_body:
+      for fld, lim in SLOT_LIMITS.get(arch, {}).items():
+        if fld in STRICT_SHORT_SLOTS:
+          continue
+        v = ct.get(fld)
+        if isinstance(v, str) and text_weight(v) > lim:
+          new_v = _trim_to_weight(v, lim)
+          trim_log.append({"slide": sidx, "field": fld, "orig_units": text_weight(v), "limit": lim, "original": v, "trimmed": new_v})
+          ct[fld] = new_v
+      for list_key, sub_limits in [
+          ("pillars", {"body": 196}),
+          ("items", {"body": 180}),
+          ("cards", {"desc": 120, "body": 130}),
+      ]:
+        if isinstance(ct.get(list_key), list):
+          for ei, entry in enumerate(ct[list_key]):
+            if isinstance(entry, dict):
+              for sk, slim in sub_limits.items():
+                sv = entry.get(sk)
+                if isinstance(sv, str) and text_weight(sv) > slim:
+                  new_sv = _trim_to_weight(sv, slim)
+                  trim_log.append({"slide": sidx, "field": f"{list_key}[{ei}].{sk}", "orig_units": text_weight(sv), "limit": slim, "original": sv, "trimmed": new_sv})
+                  entry[sk] = new_sv
+  return {"aliased_archetypes": aliased, "stripped_leaks": stripped_leaks, "trim_log": trim_log}
 
 
 def cmd_auto_build(args: argparse.Namespace) -> None:
-  """One-shot pipeline: self-heal/validate -> build PPTX only -> audit, printing compact summary."""
+  """One-shot non-mutating pipeline: validate -> isolate assets in .ppt-no-ai -> compile -> audit -> build_report."""
   bp_path = Path(args.blueprint)
-  bp, repairs = load_json_tolerant(bp_path, auto_fix=True)
+  bp_orig, repairs = load_json_tolerant(bp_path, auto_fix=True)
+  bp = json.loads(json.dumps(bp_orig))  # work on an isolated copy; NEVER overwrite user source (#41)
+
   req = None
   if args.requirement and Path(args.requirement).exists():
     req, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
@@ -799,80 +1102,133 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
     bp["editable_titles"] = True
     if req is not None:
       req["editable_titles"] = True
+  if getattr(args, "allow_playful", False):
+    bp["allow_playful"] = True
 
-  # 1. Self-heal minor overflows & archetype aliases by default (zero-spin for dsh/WorkBuddy/Doubao); --strict enforces hard errors
+  out_pptx = Path(args.output)
+  wd = resolve_workdir(out_pptx, getattr(args, "workdir", ""), getattr(args, "task_id", ""))
+
+  _emit_stage("1/4 validate", f"Checking blueprint {bp_path.name} (workdir={wd.name})")
   slides = bp.get("slides", [])
   if not slides:
-    print(json.dumps({"ok": False, "stage": "validate", "repairs": repairs, "errors": [{"slide": 0, "type": "EMPTY_DECK"}]}, ensure_ascii=False))
+    print(json.dumps({"compiled": False, "qa_passed": False, "stage": "validate", "repairs": repairs, "errors": [{"slide": 0, "type": "EMPTY_DECK"}]}, ensure_ascii=False))
     sys.exit(1)
 
-  heal_stats = {"auto_trimmed": 0, "aliased_archetypes": 0}
-  if getattr(args, "strict", False):
-    errors: list[dict[str, Any]] = []
-    for idx, sdata in enumerate(slides, 1):
-      arch = sdata.get("archetype", "")
-      if arch not in SLOT_LIMITS:
-        errors.append({"slide": idx, "type": "UNKNOWN_ARCHETYPE", "archetype": arch})
-        continue
-      ct = sdata.get("content", {})
-      for fld, lim in SLOT_LIMITS[arch].items():
-        v = ct.get(fld, "")
-        if isinstance(v, str) and text_weight(v) > lim:
-          errors.append({"slide": idx, "field": fld, "units": text_weight(v), "limit": lim})
-    if errors:
-      print(json.dumps({"ok": False, "stage": "validate", "repairs": repairs, "errors": errors[:8]}, ensure_ascii=False))
-      sys.exit(1)
-  else:
-    heal_stats = _heal_blueprint_inplace(bp)
-    if repairs or heal_stats["auto_trimmed"] or heal_stats["aliased_archetypes"]:
-      bp_path.write_text(json.dumps(bp, ensure_ascii=False, indent=2), encoding="utf-8")
+  # Strict short-slot & optional full strict check (#15: NEVER silently truncate titles or seal_text)
+  heal_stats = {"aliased_archetypes": [], "stripped_leaks": 0, "trim_log": []}
+  if not getattr(args, "strict", False):
+    heal_stats = _heal_blueprint_copy(bp, trim_long_body=bool(getattr(args, "auto_trim", False)))
 
-  # 2. Resolve template (explicit CLI --template or --family always overrides file defaults) & compile PPTX only
-  cli_fam = getattr(args, "family", "")
-  tpl_id = args.template or (None if cli_fam else (bp.get("template_id") or (req or {}).get("template_id")))
-  fam = cli_fam or bp.get("style_family") or bp.get("family") or (req or {}).get("style_family") or (req or {}).get("family")
-  disc = (req or {}).get("discipline") or bp.get("discipline")
-  seed_txt = bp.get("deck_title") or bp.get("topic") or (req or {}).get("topic") or ""
-  tpl = find_template(tpl_id, disc, seed_text=seed_txt, family=fam)
-  out_pptx = Path(args.output)
-  build_res = render_engine.compile_deck_pptx(bp, tpl, req, out_pptx, None)
+  errors: list[dict[str, Any]] = []
+  for idx, sdata in enumerate(bp.get("slides", []), 1):
+    arch = sdata.get("archetype", "")
+    if arch not in SLOT_LIMITS:
+      errors.append({"slide": idx, "type": "UNKNOWN_ARCHETYPE", "archetype": arch})
+      continue
+    ct = sdata.get("content", {})
+    for fld, lim in SLOT_LIMITS[arch].items():
+      v = ct.get(fld, "")
+      if isinstance(v, str) and text_weight(v) > lim:
+        if getattr(args, "strict", False) or fld in STRICT_SHORT_SLOTS:
+          excess_hz = math.ceil((text_weight(v) - lim) / 2)
+          errors.append({
+              "slide": idx,
+              "type": "TEXT_OVERFLOW_RISK",
+              "field": fld,
+              "units": text_weight(v),
+              "limit": lim,
+              "excess_hanzi": excess_hz,
+              "fix": f"第 {idx} 页 '{fld}' 超出上限（{text_weight(v)}/{lim} units，超出约 {excess_hz} 汉字），请缩短，拒绝静默截断。",
+          })
+  if errors:
+    print(json.dumps({"compiled": False, "qa_passed": False, "stage": "validate", "repairs": repairs, "errors": errors[:8]}, ensure_ascii=False))
+    sys.exit(1)
 
-  # 3. Run lightweight/COM audit silently to a sibling temp json
-  audit_tmp = out_pptx.parent / "_auto_audit.json"
+  # Save non-destructive applied blueprint snapshot inside .ppt-no-ai/
+  applied_bp_path = wd / "blueprint.applied.json"
+  applied_bp_path.write_text(json.dumps(bp, ensure_ascii=False, indent=2), encoding="utf-8")
+
+  _emit_stage("2/4 compile", "Selecting template palette & rendering 1920x1080 slides")
+  tpl = _resolve_template_for_build(args, bp, req)
+  media = _auto_load_media(getattr(args, "media", ""), bp_path, wd)
+  build_res = render_engine.compile_deck_pptx(
+      bp, tpl, req, out_pptx, media,
+      workdir=wd,
+      bp_dir=bp_path.resolve().parent,
+      effect_seed=getattr(args, "seed", None),
+      transition_mode=getattr(args, "transition", "auto"),
+      transition_dur_ms=getattr(args, "transition_duration", None),
+  )
+
+  _emit_stage("3/4 audit", "Running PowerPoint COM / cross-platform geometry & visual sanity QA")
+  audit_tmp = wd / "audit_report.json"
   aud_ns = argparse.Namespace(
       pptx=str(out_pptx),
-      blueprint=str(bp_path),
+      blueprint=str(applied_bp_path),
       requirement=args.requirement or "",
+      workdir=str(wd),
+      task_id="",
       no_com=bool(args.no_com),
       output=str(audit_tmp),
   )
-  cmd_audit_pptx(aud_ns)
+  cmd_audit_pptx(aud_ns, build_meta=build_res)
   aud = json.loads(audit_tmp.read_text(encoding="utf-8"))
-  try:
-    audit_tmp.unlink(missing_ok=True)
-  except OSError:
-    pass
+
+  _emit_stage("4/4 report", "Writing build_report.json")
+  build_report_path = wd / "build_report.json"
+  full_report = {
+      "compiled": True,
+      "qa_passed": bool(aud.get("passed")),
+      "visual_review_required": bool(aud.get("visual_review_required", False)),
+      "qa_level": aud.get("qa_level", "geometry_only"),
+      "pptx": build_res["output"],
+      "pptx_size_mb": aud.get("pptx_size_mb", 0),
+      "best_player": build_res["best_player"],
+      "workdir": str(wd),
+      "applied_blueprint": str(applied_bp_path),
+      "rendered_slides_dir": aud.get("com_audit", {}).get("rendered_dir", ""),
+      "template": tpl["id"],
+      "register": build_res["register"],
+      "register_recognized": build_res["register_recognized"],
+      "effect_seed": build_res["effect_seed"],
+      "repairs": repairs,
+      "heal": heal_stats,
+      "downsampled_images": build_res.get("downsampled_images", []),
+      "empty_image_slots": build_res.get("empty_image_slots", []),
+      "slide_effects": build_res.get("slide_effects", []),
+      "audit": aud,
+  }
+  build_report_path.write_text(json.dumps(full_report, ensure_ascii=False, indent=2), encoding="utf-8")
 
   summary = {
       "ok": bool(aud.get("passed")),
+      "compiled": True,
+      "qa_passed": bool(aud.get("passed")),
+      "visual_review_required": bool(aud.get("visual_review_required", False)),
+      "qa_level": aud.get("qa_level", "geometry_only"),
       "pptx": build_res["output"],
+      "pptx_size_mb": aud.get("pptx_size_mb", 0),
       "slides": build_res["slide_count"],
       "template": tpl["id"],
       "player": build_res["target_player"],
-      "auto_trimmed": heal_stats["auto_trimmed"],
-      "aliased": heal_stats["aliased_archetypes"],
+      "best_player": build_res["best_player"],
+      "seed": build_res["effect_seed"],
       "overflow": aud.get("overflow_count", 0),
       "tight": aud.get("tight_box_count", 0),
       "leaks": aud.get("leak_hits", 0),
       "missing_ea": aud.get("missing_ea_font_count", 0),
+      "empty_image_slots": len(build_res.get("empty_image_slots", [])),
+      "downsampled_images": len(build_res.get("downsampled_images", [])),
+      "build_report": str(build_report_path),
+      "rendered_dir": aud.get("com_audit", {}).get("rendered_dir", ""),
   }
   print(json.dumps(summary, ensure_ascii=False))
-  if not summary["ok"]:
+  if not summary["qa_passed"]:
     sys.exit(1)
 
 
 # ==========================================================
-# Subcommand 7: audit-pptx (6-Dimension Automated Auditing)
+# Subcommand 7: audit-pptx (7-Dimension Automated Auditing)
 # ==========================================================
 def _luminance(rgb_tuple: tuple[int, int, int]) -> float:
   def ch(v: int) -> float:
@@ -887,11 +1243,13 @@ def _contrast_ratio(c1: tuple[int, int, int], c2: tuple[int, int, int]) -> float
   return (hi + 0.05) / (lo + 0.05)
 
 
-def cmd_audit_pptx(args: argparse.Namespace) -> None:
+def cmd_audit_pptx(args: argparse.Namespace, build_meta: dict[str, Any] | None = None) -> None:
+  import zipfile
   from pptx import Presentation
 
   pptx_path = Path(args.pptx).resolve()
   prs = Presentation(str(pptx_path))
+  wd = resolve_workdir(Path(args.output), getattr(args, "workdir", ""), getattr(args, "task_id", ""))
   blacklist = json.loads((REFS_DIR / "prompt_leak_blacklist.json").read_text(encoding="utf-8"))
   leak_terms = blacklist.get("production_leak_terms", [])
 
@@ -905,6 +1263,9 @@ def cmd_audit_pptx(args: argparse.Namespace) -> None:
   tpl_id = (bp or {}).get("template_id") or (req or {}).get("template_id")
   tpl = find_template(tpl_id, (req or {}).get("discipline"))
   target_player = (req or {}).get("target_player") or (bp or {}).get("target_player") or "office"
+  reg_raw = (req or {}).get("register") or (bp or {}).get("register")
+  reg_id, _ = render_engine.normalize_register(reg_raw)
+  is_serious_reg = render_engine.CANONICAL_REGISTERS.get(reg_id, {"serious": True})["serious"]
 
   leaks: list[dict[str, Any]] = []
   typos: list[dict[str, Any]] = []
@@ -912,12 +1273,20 @@ def cmd_audit_pptx(args: argparse.Namespace) -> None:
   missing_ea_fonts: list[dict[str, Any]] = []
   wps_morph_hits: list[int] = []
   geo_overflows: list[dict[str, Any]] = []
+  serious_vinyl_leaks: list[int] = []
+  dimmed_spotlight_warnings: list[int] = []
   cited_nums: set[str] = set()
   ref_nums: set[str] = set()
   placeholders = ["TODO", "TBD", "Lorem ipsum", "待补充", "在此输入"]
 
   def scan_shapes(shapes, sidx: int) -> None:
     for sh in shapes:
+      if sh.name == "!!vinyl_gif" and is_serious_reg and not ((bp or {}).get("allow_playful") or (req or {}).get("allow_playful")):
+        serious_vinyl_leaks.append(sidx)
+      if sh.name == "!!spot_veil" and bp:
+        slides_l = bp.get("slides", [])
+        if sum(1 for s in slides_l if s.get("archetype") == "spotlight_steps") == 1:
+          dimmed_spotlight_warnings.append(sidx)
       if sh.shape_type == 6:
         scan_shapes(sh.shapes, sidx)
       elif sh.has_text_frame:
@@ -936,7 +1305,6 @@ def cmd_audit_pptx(args: argparse.Namespace) -> None:
             if sidx == len(prs.slides):
               ref_nums.add(m)
 
-          # Font size & geometric overflow estimate (cross-platform fallback)
           box_w_pt = sh.width / 12700.0
           box_h_pt = sh.height / 12700.0
           max_pt = 12.0
@@ -972,16 +1340,23 @@ def cmd_audit_pptx(args: argparse.Namespace) -> None:
     if target_player == "wps" and "p159:morph" in xml_str:
       wps_morph_hits.append(si)
 
-  # Contrast ratio check on template palette
+  # Inspect embedded media file bloat (#26, #29)
+  oversized_media: list[dict[str, Any]] = []
+  with zipfile.ZipFile(pptx_path) as zf:
+    for zi in zf.infolist():
+      if zi.filename.startswith("ppt/media/") and zi.file_size > 2_000_000:
+        oversized_media.append({"file": zi.filename, "mb": round(zi.file_size / (1024 * 1024), 2)})
+  pptx_mb = round(pptx_path.stat().st_size / (1024 * 1024), 2)
+
   c_light = _contrast_ratio(render_engine.hex_to_tuple(tpl["bg_light"]), render_engine.hex_to_tuple(tpl["ink_light"]))
   c_dark = _contrast_ratio(render_engine.hex_to_tuple(tpl["bg_dark"]), render_engine.hex_to_tuple(tpl["ink_dark"]))
 
-  # Optional Windows PowerPoint COM real bounding-box audit + PNG export
+  # Optional Windows PowerPoint COM real bounding-box audit + PNG export (isolated inside .ppt-no-ai!)
   com_result: dict[str, Any] = {"engine": "geometric_cross_platform", "ran": False}
   if os.name == "nt" and not args.no_com:
     ps1 = SCRIPTS_DIR / "win_ppt_com.ps1"
-    com_json = Path(args.output).parent / "_com_audit_raw.json"
-    render_dir = Path(args.output).parent / "_rendered_slides"
+    com_json = wd / "com_audit_raw.json"
+    render_dir = wd / "rendered_slides"
     try:
       proc = subprocess.run(
           ["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ps1), "-Mode", "audit", "-PptxPath", str(pptx_path), "-OutJson", str(com_json), "-RenderDir", str(render_dir)],
@@ -1003,9 +1378,36 @@ def cmd_audit_pptx(args: argparse.Namespace) -> None:
     except Exception as e:
       com_result["error"] = str(e)
 
+  qa_level = "full_com" if com_result.get("ran") else "geometry_only"
+  com_skipped = [] if com_result.get("ran") else ["PowerPoint BoundWidth/BoundHeight pixel check", "Slide PNG export", "COM Timeline injection"]
   overflow_total = com_result.get("overflow_count", len(geo_overflows)) if com_result.get("ran") else len(geo_overflows)
+
+  empty_slots = (build_meta or {}).get("empty_image_slots", [])
+  visual_warnings: list[str] = []
+  if serious_vinyl_leaks:
+    visual_warnings.append(f"Playful vinyl sticker found on serious register slides: {serious_vinyl_leaks}")
+  if dimmed_spotlight_warnings:
+    visual_warnings.append(f"Standalone spotlight_steps dimmed veil on slides: {dimmed_spotlight_warnings}")
+  if empty_slots:
+    visual_warnings.append(f"{len(empty_slots)} image placeholder slots have no photo path (pure card frame rendered).")
+  if oversized_media:
+    visual_warnings.append(f"{len(oversized_media)} embedded media assets exceed 2 MB.")
+
+  passed = (
+      len(leaks) == 0
+      and len(typos) == 0
+      and len(wps_morph_hits) == 0
+      and len(missing_ea_fonts) == 0
+      and overflow_total == 0
+      and len(serious_vinyl_leaks) == 0
+      and len(dimmed_spotlight_warnings) == 0
+  )
   report = {
-      "passed": (len(leaks) == 0 and len(typos) == 0 and len(wps_morph_hits) == 0 and len(missing_ea_fonts) == 0 and overflow_total == 0),
+      "passed": passed,
+      "qa_level": qa_level,
+      "com_skipped_checks": com_skipped,
+      "visual_review_required": bool(not com_result.get("ran") or empty_slots or oversized_media or com_result.get("tight_box_count", 0) > 0),
+      "pptx_size_mb": pptx_mb,
       "slide_count": len(prs.slides),
       "leak_hits": len(leaks),
       "leaks": leaks,
@@ -1017,6 +1419,13 @@ def cmd_audit_pptx(args: argparse.Namespace) -> None:
       "tight_box_count": com_result.get("tight_box_count", 0),
       "geometric_overflows": geo_overflows,
       "com_audit": com_result,
+      "visual_sanity": {
+          "serious_vinyl_leaks": serious_vinyl_leaks,
+          "dimmed_spotlight_warnings": dimmed_spotlight_warnings,
+          "empty_image_slots": empty_slots,
+          "oversized_media": oversized_media,
+          "warnings": visual_warnings,
+      },
       "small_font_hits": small_fonts,
       "wps_morph_incompatibilities": wps_morph_hits,
       "missing_references": sorted(cited_nums - ref_nums, key=int) if ref_nums else [],
@@ -1131,8 +1540,30 @@ def cmd_export_deliverables(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+  import signal
+
+  def _on_sigint(_sig, _frm):
+    _emit_stage("abort", "Interrupted by user (SIGINT). Workspace root left clean.")
+    sys.exit(130)
+
+  try:
+    signal.signal(signal.SIGINT, _on_sigint)
+  except Exception:
+    pass
+
   parser = argparse.ArgumentParser(description="PPT — No AI Deterministic CLI")
   sub = parser.add_subparsers(dest="command", required=True)
+
+  p_doc = sub.add_parser("doctor", help="Check Python/Store stub, uv, packages, CJK fonts, COM & ACL permissions")
+  p_doc.add_argument("--workdir", default="")
+  p_doc.add_argument("--network", action="store_true")
+  p_doc.add_argument("--skip-com", action="store_true")
+  p_doc.add_argument("--output", default="")
+
+  p_dbg = sub.add_parser("debug", help="Inspect compiled PPTX + .ppt-no-ai build report without reading source code")
+  p_dbg.add_argument("--pptx", required=True)
+  p_dbg.add_argument("--workdir", default="")
+  p_dbg.add_argument("--output", default="")
 
   p_init = sub.add_parser("init-card", help="Create canonical requirement_card.json")
   p_init.add_argument("--input", required=False, default="")
@@ -1161,28 +1592,47 @@ def main() -> None:
   p_med.add_argument("--query", required=True)
   p_med.add_argument("--limit", type=int, default=5)
   p_med.add_argument("--min-width", type=int, default=1200)
+  p_med.add_argument("--out-dir", default="")
+  p_med.add_argument("--workdir", default="")
+  p_med.add_argument("--task-id", default="")
   p_med.add_argument("--output", required=True)
 
-  p_val = sub.add_parser("validate-blueprint", help="Validate & auto-fix slides_blueprint.json")
+  p_val = sub.add_parser("validate-blueprint", help="Read-only validator (use --fix to emit applied copy)")
   p_val.add_argument("--blueprint", required=True)
   p_val.add_argument("--requirement", default="")
+  p_val.add_argument("--fix", action="store_true")
   p_val.add_argument("--auto-fix", action="store_true")
+  p_val.add_argument("--in-place", action="store_true")
   p_val.add_argument("--output", required=True)
 
   p_bld = sub.add_parser("build-pptx", help="Compile deterministic 1920x1080 PPTX")
   p_bld.add_argument("--blueprint", required=True)
   p_bld.add_argument("--requirement", default="")
   p_bld.add_argument("--template", default="")
+  p_bld.add_argument("--family", default="")
   p_bld.add_argument("--media", default="")
+  p_bld.add_argument("--seed", type=int, default=None)
+  p_bld.add_argument("--transition", default="auto", choices=["auto", "morph", "fade", "mixed"])
+  p_bld.add_argument("--transition-duration", type=int, default=None)
+  p_bld.add_argument("--workdir", default="")
+  p_bld.add_argument("--task-id", default="")
   p_bld.add_argument("--output", required=True)
 
-  p_auto = sub.add_parser("auto-build", help="One-shot validate + build PPTX only + audit")
+  p_auto = sub.add_parser("auto-build", help="Isolated one-shot validate + build PPTX only + audit")
   p_auto.add_argument("--blueprint", required=True)
   p_auto.add_argument("--requirement", default="")
   p_auto.add_argument("--template", default="")
   p_auto.add_argument("--family", default="")
+  p_auto.add_argument("--media", default="")
   p_auto.add_argument("--player", default="")
+  p_auto.add_argument("--seed", type=int, default=None)
+  p_auto.add_argument("--transition", default="auto", choices=["auto", "morph", "fade", "mixed"])
+  p_auto.add_argument("--transition-duration", type=int, default=None)
+  p_auto.add_argument("--workdir", default="")
+  p_auto.add_argument("--task-id", default="")
   p_auto.add_argument("--editable-titles", action="store_true")
+  p_auto.add_argument("--allow-playful", action="store_true")
+  p_auto.add_argument("--auto-trim", action="store_true")
   p_auto.add_argument("--strict", action="store_true")
   p_auto.add_argument("--no-com", action="store_true")
   p_auto.add_argument("--output", required=True)
@@ -1192,13 +1642,21 @@ def main() -> None:
   p_pat.add_argument("--blueprint", required=True)
   p_pat.add_argument("--requirement", default="")
   p_pat.add_argument("--template", default="")
+  p_pat.add_argument("--family", default="")
   p_pat.add_argument("--slide", type=int, required=True)
+  p_pat.add_argument("--seed", type=int, default=None)
+  p_pat.add_argument("--transition", default="auto", choices=["auto", "morph", "fade", "mixed"])
+  p_pat.add_argument("--transition-duration", type=int, default=None)
+  p_pat.add_argument("--workdir", default="")
+  p_pat.add_argument("--task-id", default="")
   p_pat.add_argument("--output", required=True)
 
-  p_aud = sub.add_parser("audit-pptx", help="6-dimension PPTX inspection")
+  p_aud = sub.add_parser("audit-pptx", help="7-dimension PPTX inspection")
   p_aud.add_argument("--pptx", required=True)
   p_aud.add_argument("--blueprint", default="")
   p_aud.add_argument("--requirement", default="")
+  p_aud.add_argument("--workdir", default="")
+  p_aud.add_argument("--task-id", default="")
   p_aud.add_argument("--no-com", action="store_true")
   p_aud.add_argument("--output", required=True)
 
@@ -1211,6 +1669,8 @@ def main() -> None:
 
   args = parser.parse_args()
   dispatch = {
+      "doctor": cmd_doctor,
+      "debug": cmd_debug,
       "init-card": cmd_init_card,
       "list-templates": cmd_list_templates,
       "list-effects": cmd_list_effects,

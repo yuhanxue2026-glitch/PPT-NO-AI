@@ -29,13 +29,13 @@
   - `A. 精炼版 8–12 页（约 3–5 分钟）`
   - `B. (推荐默认) 标准版 14–18 页（约 8–10 分钟）`
   - `C. 深度版 20–26 页（约 12–15 分钟）`
-- **Q5 (`style_family`) 视觉色系风格（对接 70 套高定色板）**
-  - `A. (推荐默认) 按学科智能精选（拒绝 AI 模板味）`
-  - `B. 世界名画高定（宋明青绿 / 敦煌 / 浮世绘 / 威尼斯 / 巴洛克）`
-  - `C. 世界建筑艺术（国家大剧院 / 圣家堂 / 古根海姆 / 伏见稻荷 / 班夫）`
-  - `D. 顶级企业设计语言（劳力士 / 无印 / 徕卡 / 伊索 / 小米 / 华为 / Figma）`
-  - `E. 顶级期刊纯净学术（Nature / Science / IEEE / 牛津常春藤）`
-  - `F. 瑞士网格 / 极简莫兰迪 / 纪实画册`
+- **Q5 (`style_family`) 视觉色系风格（对接 70 套 · 11 大色系族）**
+  - `A. (推荐默认) 按学科智能精选`（自动匹配 `eastern-civic` / `hardcore-tech` / `competition-gold` 等）
+  - `B. 世界名画高定`（`--family world-paintings-master`：宋明青绿/敦煌/浮世绘/威尼斯/巴洛克）
+  - `C. 世界建筑艺术`（`--family world-architecture-art`：国家大剧院/圣家堂/古根海姆/伏见稻荷/班夫）
+  - `D. 顶级企业设计语言`（`--family top300-enterprise-design`：劳力士/无印/徕卡/伊索/小米/华为/Figma）
+  - `E. 顶级期刊纯净学术`（`--family academic-journal` 或 `international-academic`：Nature/Science/IEEE/牛津/常春藤）
+  - `F. 极简/纪实/先锋格调`（`--family swiss-consulting` / `documentary-field` / `avant-youth` / `hardcore-tech` / `eastern-civic` / `competition-gold`）
 - **Q6 (`theme_rhythm`) 全篇明暗基调**
   - `A. (推荐默认) 昼夜交替叙事（浅底承文 + 高潮深色剧场）`
   - `B. 全篇浅色护眼（明亮纸感，适合白天教室 / 打印）`

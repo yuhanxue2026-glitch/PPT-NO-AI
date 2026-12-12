@@ -36,8 +36,8 @@
   - `kpis`（2 项，每项 `value`, `unit`, `label`）：`value` ≤ 10 units，`unit` ≤ 6 units，`label` ≤ 18 个汉字 / 36 units
   - `image_after` / `image_before`（可选前图）、`caption_before` / `caption_after`
 
-### 4. `spotlight_steps` — 全屏实拍聚光灯漫游（支持 1 步或连续 2–4 页 Morph 跳亮）
-- **视觉机制**：全屏暗调实拍，圆形可移动聚光灯逐页照亮 3 张事实卡片，末步可选 `spotlight_full: true` 点亮全场。
+### 4. `spotlight_steps` — 全屏实拍聚光灯漫游（支持独立高亮或连续 2–4 页 Morph 跳亮）
+- **视觉机制**：全屏暗调实拍上叠加 3 张事实卡片；若连续多页切换可用 `focus_index` 移动圆形聚光灯，若全套仅单页使用默认自动开启 `spotlight_full: true` 点亮全部卡片，防止信息被永久压暗。
 - **必填字段与字数上限**：
   - `art_title`：≤ 6 个汉字 / 12 units
   - `eyebrow`：≤ 34 个汉字 / 68 units
@@ -82,7 +82,7 @@
   - `pillars`（严格 3 项，每项 `kicker` ≤ 16 汉字，`title` ≤ 24 汉字，`body` ≤ 95 汉字 / 190 units，`footer_tag` ≤ 12 汉字）
 
 ### 10. `timeline_sequence` — 一键渐进推演页（4–6 阶段联动表盘）
-- **视觉机制**：放映时首帧展示第 1 阶段，**按一下自动依次推进后续阶段**（同步更新左卡内容、进度条与右侧同心圆表盘年份）。
+- **视觉机制**：PowerPoint COM 环境下首帧展示第 1 阶段，**点击触发首步后按 `1.45s` 自动依次推进后续阶段**（同步更新左卡内容、进度条与右侧同心圆表盘年份）；无 COM 环境静态呈现完整卡片布局。
 - **必填字段与字数上限**：
   - `art_title`、`eyebrow`、`pill_title`（≤ 26 汉字 / 52 units）
   - `stages`（3–6 项，每项含 `badge`, `top_label`, `top_title` (≤ 26 汉字), `top_desc` (≤ 40 汉字), `bottom_label`, `bottom_title` (≤ 26 汉字), `bottom_desc` (≤ 44 汉字), `chip_label` (≤ 8 汉字), `dial_big` (如 `2035`), `dial_sub` (如 `27 岁 · 中坚力量`)）
