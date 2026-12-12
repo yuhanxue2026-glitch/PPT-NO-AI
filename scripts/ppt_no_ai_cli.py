@@ -23,6 +23,7 @@ import importlib.util
 import json
 import math
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -412,25 +413,35 @@ def cmd_debug(args: argparse.Namespace) -> None:
     print(json.dumps(out, ensure_ascii=False, indent=2))
 
 
-def find_template(tpl_id: str | None, discipline: str | None = None, seed_text: str = "", family: str | None = None) -> dict[str, Any]:
+def find_template(
+    tpl_id: str | None,
+    discipline: str | None = None,
+    seed_text: str = "",
+    family: str | None = None,
+    rng: random.Random | None = None,
+) -> dict[str, Any]:
   all_t = load_templates()
   if tpl_id:
     for t in all_t:
       if t["id"] == tpl_id:
         return t
+
+  def _pick(candidates: list[dict[str, Any]]) -> dict[str, Any]:
+    if rng is not None:
+      return candidates[rng.randrange(len(candidates))]
+    idx = sum(ord(ch) for ch in seed_text) % len(candidates) if seed_text else 0
+    return candidates[idx]
+
   if family:
     flow = family.lower()
     fam_matches = [t for t in all_t if flow in t.get("family", "").lower()]
     if fam_matches:
-      pick = sum(ord(ch) for ch in seed_text) % len(fam_matches) if seed_text else 0
-      return fam_matches[pick]
+      return _pick(fam_matches)
   if discipline:
     matches = [t for t in all_t if discipline.lower() in [d.lower() for d in t.get("disciplines", [])] or discipline.lower() in t.get("family", "").lower()]
     if matches:
-      pick = sum(ord(ch) for ch in seed_text) % len(matches) if seed_text else 0
-      return matches[pick]
-  pick = sum(ord(ch) for ch in seed_text) % len(all_t) if seed_text else 0
-  return all_t[pick]
+      return _pick(matches)
+  return _pick(all_t)
 
 
 # ==========================================================
@@ -840,12 +851,15 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
     warnings.append({"type": "UNKNOWN_REGISTER", "raw": reg_raw, "fallback": reg_id, "allowed": list(render_engine.CANONICAL_REGISTERS.keys())})
 
   total_slides = len(slides)
+  recent_effs: set[str] = set()
   for idx, sdata in enumerate(slides, 1):
     # Validate explicit effects if present, otherwise resolve cleanly via canonical single-source resolver
     for eid in (sdata.get("effects") or []):
       if str(eid) not in valid_eff_ids:
         warnings.append({"slide": idx, "type": "UNKNOWN_EFFECT_ID", "effect": eid, "fix": "请从 references/effects_60.json 的 60 项特效中选择标准 ID。"})
-    _ = render_engine.resolve_slide_effects(idx - 1, total_slides, sdata, blueprint, req_data, is_wps=is_wps)
+    recent_effs = render_engine.resolve_slide_effects(
+        idx - 1, total_slides, sdata, blueprint, req_data, is_wps=is_wps, recent_effects=recent_effs,
+    )
 
     arch = sdata.get("archetype", "")
     if arch not in SLOT_LIMITS:
@@ -931,13 +945,19 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
 # ==========================================================
 # Subcommand 5 & 6: build-pptx & patch-slide
 # ==========================================================
-def _resolve_template_for_build(args: argparse.Namespace, bp: dict[str, Any], req: dict[str, Any] | None) -> dict[str, Any]:
+def _resolve_template_for_build(
+    args: argparse.Namespace,
+    bp: dict[str, Any],
+    req: dict[str, Any] | None,
+    seed_val: int | None = None,
+) -> dict[str, Any]:
   cli_fam = getattr(args, "family", "")
   tpl_id = getattr(args, "template", "") or (None if cli_fam else (bp.get("template_id") or (req or {}).get("template_id")))
   fam = cli_fam or bp.get("style_family") or bp.get("family") or (req or {}).get("style_family") or (req or {}).get("family")
   disc = (req or {}).get("discipline") or bp.get("discipline")
   seed_txt = bp.get("deck_title") or bp.get("topic") or (req or {}).get("topic") or ""
-  return find_template(tpl_id, disc, seed_text=seed_txt, family=fam)
+  rng = random.Random(seed_val) if seed_val is not None else None
+  return find_template(tpl_id, disc, seed_text=seed_txt, family=fam, rng=rng)
 
 
 def _auto_load_media(explicit_media: str, bp_path: Path, wd: Path) -> dict[str, Any] | None:
@@ -962,40 +982,41 @@ def _auto_load_media(explicit_media: str, bp_path: Path, wd: Path) -> dict[str, 
   return {"items": merged_items} if merged_items else None
 
 
-def _load_build_inputs(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
+def _load_build_inputs(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None, dict[str, Any] | None, int]:
   bp_path = Path(args.blueprint)
   bp, _ = load_json_tolerant(bp_path, auto_fix=True)
   req = None
   if getattr(args, "requirement", None) and Path(args.requirement).exists():
     req, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
-  tpl = _resolve_template_for_build(args, bp, req)
+  seed_val, _ = render_engine.resolve_effect_seed(bp, req, cli_seed=getattr(args, "seed", None))
+  tpl = _resolve_template_for_build(args, bp, req, seed_val=seed_val)
   wd = resolve_workdir(Path(args.output), getattr(args, "workdir", ""), getattr(args, "task_id", ""))
   media = _auto_load_media(getattr(args, "media", ""), bp_path, wd)
-  return bp, tpl, req, media
+  return bp, tpl, req, media, seed_val
 
 
 def cmd_build_pptx(args: argparse.Namespace) -> None:
-  bp, tpl, req, media = _load_build_inputs(args)
+  bp, tpl, req, media, seed_val = _load_build_inputs(args)
   wd = resolve_workdir(Path(args.output), getattr(args, "workdir", ""), getattr(args, "task_id", ""))
   res = render_engine.compile_deck_pptx(
       bp, tpl, req, Path(args.output), media,
       workdir=wd,
       bp_dir=Path(args.blueprint).resolve().parent,
-      effect_seed=getattr(args, "seed", None),
+      effect_seed=seed_val,
       transition_mode=getattr(args, "transition", "auto"),
       transition_dur_ms=getattr(args, "transition_duration", None),
   )
-  print(f"Success! Built PPTX: {res['output']} ({res['slide_count']} slides, player={res['target_player']})")
+  print(f"Success! Built PPTX: {res['output']} ({res['slide_count']} slides, player={res['target_player']}, seed={res['effect_seed']})")
 
 
 def cmd_patch_slide(args: argparse.Namespace) -> None:
-  bp, tpl, req, _ = _load_build_inputs(args)
+  bp, tpl, req, _, seed_val = _load_build_inputs(args)
   wd = resolve_workdir(Path(args.output), getattr(args, "workdir", ""), getattr(args, "task_id", ""))
   res = render_engine.patch_single_slide_pptx(
       Path(args.pptx), bp, tpl, req, args.slide, Path(args.output),
       workdir=wd,
       bp_dir=Path(args.blueprint).resolve().parent,
-      effect_seed=getattr(args, "seed", None),
+      effect_seed=seed_val,
       transition_mode=getattr(args, "transition", "auto"),
       transition_dur_ms=getattr(args, "transition_duration", None),
   )
@@ -1149,16 +1170,18 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
   applied_bp_path.write_text(json.dumps(bp, ensure_ascii=False, indent=2), encoding="utf-8")
 
   _emit_stage("2/4 compile", "Selecting template palette & rendering 1920x1080 slides")
-  tpl = _resolve_template_for_build(args, bp, req)
+  seed_val, seed_source = render_engine.resolve_effect_seed(bp, req, cli_seed=getattr(args, "seed", None))
+  tpl = _resolve_template_for_build(args, bp, req, seed_val=seed_val)
   media = _auto_load_media(getattr(args, "media", ""), bp_path, wd)
   build_res = render_engine.compile_deck_pptx(
       bp, tpl, req, out_pptx, media,
       workdir=wd,
       bp_dir=bp_path.resolve().parent,
-      effect_seed=getattr(args, "seed", None),
+      effect_seed=seed_val,
       transition_mode=getattr(args, "transition", "auto"),
       transition_dur_ms=getattr(args, "transition_duration", None),
   )
+  build_res["seed_source"] = seed_source
 
   _emit_stage("3/4 audit", "Running PowerPoint COM / cross-platform geometry & visual sanity QA")
   audit_tmp = wd / "audit_report.json"
@@ -1191,6 +1214,7 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       "register": build_res["register"],
       "register_recognized": build_res["register_recognized"],
       "effect_seed": build_res["effect_seed"],
+      "seed_source": seed_source,
       "repairs": repairs,
       "heal": heal_stats,
       "downsampled_images": build_res.get("downsampled_images", []),
@@ -1213,6 +1237,7 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       "player": build_res["target_player"],
       "best_player": build_res["best_player"],
       "seed": build_res["effect_seed"],
+      "seed_source": seed_source,
       "overflow": aud.get("overflow_count", 0),
       "tight": aud.get("tight_box_count", 0),
       "leaks": aud.get("leak_hits", 0),

@@ -52,7 +52,7 @@ metadata:
    ```
    - **Q5 `--family` 显式映射**（拼在同一行末尾）：
      - `A` 不传或按学科；`B -> --family world-paintings-master`；`C -> --family world-architecture-art`；`D -> --family top300-enterprise-design`；`E -> --family academic-journal`；`F -> --family swiss-consulting`（或 `avant-youth` / `documentary-field`）
-   - **常用扩展参数**：`--player wps` / `--editable-titles` / `--no-com` / `--seed 2026` / `--media media.json` / `--task-id <会话ID>`（Team 并发隔离）/ `--transition auto|morph|fade|mixed`。
+   - **常用扩展参数**：`--player wps` / `--editable-titles` / `--no-com` / `--media media.json` / `--task-id <会话ID>`（Team 并发隔离）/ `--transition auto|morph|fade|mixed`（不传 `--seed` 时每次自动真随机抽换特效与同系列配色；仅需复现时才传 `--seed <整数>`）。
 4. **交付前抽查**：提示用户「**GIF 动效需在 PowerPoint/WPS 放映模式查看，编辑态仅显示首帧**」。
 
 ## Optional Diagnostic & Utility Commands（均须单行执行）

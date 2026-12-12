@@ -92,17 +92,34 @@ def _load_effects_catalog() -> tuple[dict[str, list[str]], set[str], set[str], d
 STAGE_EFFECT_POOLS, WPS_UNSAFE_IDS, PLAYFUL_IDS, EFFECTS_BY_ID = _load_effects_catalog()
 
 
-def derive_deterministic_seed(blueprint: dict[str, Any], req_card: dict[str, Any] | None = None, cli_seed: int | None = None) -> int:
+def _clamp_text(text: Any, limit: int) -> str:
+  """Collapse linebreaks/extra spaces cleanly and clamp within OOXML/slot char limits."""
+  s = " ".join(str(text or "").split())
+  if len(s) <= limit:
+    return s
+  return s[: max(0, limit - 3)].rstrip() + "..."
+
+
+def resolve_effect_seed(
+    blueprint: dict[str, Any],
+    req_card: dict[str, Any] | None = None,
+    cli_seed: int | None = None,
+) -> tuple[int, str]:
+  """Resolve effect/palette RNG seed: fresh true-random per run unless pinned via CLI --seed or blueprint effect_seed."""
   if cli_seed is not None:
-    return int(cli_seed)
+    return int(cli_seed), "cli"
   for src in (req_card or {}, blueprint):
     if src.get("effect_seed") is not None:
       try:
-        return int(src["effect_seed"])
+        return int(src["effect_seed"]), "blueprint"
       except (TypeError, ValueError):
-        return int(hashlib.md5(str(src["effect_seed"]).encode("utf-8")).hexdigest()[:8], 16)
-  topic = str(blueprint.get("deck_title") or blueprint.get("topic") or (req_card or {}).get("topic") or "ppt-no-ai")
-  return int(hashlib.md5(topic.encode("utf-8")).hexdigest()[:8], 16)
+        return int(hashlib.md5(str(src["effect_seed"]).encode("utf-8")).hexdigest()[:8], 16), "blueprint"
+  return random.SystemRandom().randint(100000, 999999999), "random"
+
+
+def derive_deterministic_seed(blueprint: dict[str, Any], req_card: dict[str, Any] | None = None, cli_seed: int | None = None) -> int:
+  """Backward-compatible wrapper returning only the integer seed."""
+  return resolve_effect_seed(blueprint, req_card, cli_seed=cli_seed)[0]
 
 
 def slide_narrative_stage(idx: int, total: int, arch: str) -> str:
@@ -126,9 +143,11 @@ def resolve_slide_effects(
     req_card: dict[str, Any] | None = None,
     is_wps: bool = False,
     rng: random.Random | None = None,
+    recent_effects: set[str] | None = None,
 ) -> set[str]:
-  """Single canonical effect resolver used identically across validate, debug, compile, and patch."""
+  """Single canonical effect resolver: picks diverse, non-repeating real effects per slide stage."""
   arch = sdata.get("archetype", "three_pillars")
+  local_rng = rng if rng is not None else random.Random(resolve_effect_seed(blueprint, req_card)[0] + idx * 97)
   explicit = {str(x) for x in (sdata.get("effects") or []) if str(x) in EFFECTS_BY_ID}
   if explicit:
     base = explicit
@@ -146,21 +165,40 @@ def resolve_slide_effects(
         pool = [e for e in pool if e not in WPS_UNSAFE_IDS]
       if serious:
         pool = [e for e in pool if e not in PLAYFUL_IDS]
-      local_rng = rng if rng is not None else random.Random(derive_deterministic_seed(blueprint, req_card) + idx * 97)
-      base = set(local_rng.sample(pool, k=min(2, len(pool))))
-      if stage in ("setup", "development", "climax"):
-        base.add("12-progress-ribbon-sync")
-  return choreograph_slide_effects(idx, total, arch, base)
+      k_pick = 2 if stage in ("opening", "ending") else 3
+      fresh = [e for e in pool if not recent_effects or e not in recent_effects]
+      if len(fresh) >= k_pick:
+        base = set(local_rng.sample(fresh, k=k_pick))
+      else:
+        picked = list(fresh)
+        rem = [e for e in pool if e not in picked]
+        picked.extend(local_rng.sample(rem, k=min(max(0, k_pick - len(picked)), len(rem))))
+        base = set(picked)
+  return choreograph_slide_effects(idx, total, arch, base, rng=local_rng)
 
 
-def choreograph_slide_effects(idx: int, total: int, arch: str, base_effs: set[str]) -> set[str]:
-  """Symmetrically guard bibliography and GIF finale slides from stray decorative stickers/frames."""
+def choreograph_slide_effects(
+    idx: int,
+    total: int,
+    arch: str,
+    base_effs: set[str],
+    rng: random.Random | None = None,
+) -> set[str]:
+  """Symmetrically guard bibliography and GIF finale slides while still varying clean border/finale styles."""
   if arch == "references_grid":
-    return {"12-progress-ribbon-sync"}
+    kept = base_effs & {
+        "12-progress-ribbon-sync", "10-museum-mat-frame", "15-gongbi-ruled-border",
+        "43-morph-number-counter", "49-typewriter-char-reveal",
+    }
+    return kept or {"12-progress-ribbon-sync"}
   if arch == "gif_ending":
-    allowed = base_effs & {"41-gif-luminous-finale", "59-rolling-credits-gif", "60-scroll-zoom-reveal", "02-cinematic-letterbox"}
+    allowed = base_effs & {
+        "41-gif-luminous-finale", "59-rolling-credits-gif", "60-scroll-zoom-reveal",
+        "02-cinematic-letterbox", "42-ink-calligraphy-seal", "46-ink-splash-expand",
+    }
     if not (allowed & {"41-gif-luminous-finale", "59-rolling-credits-gif"}):
-      allowed.add("41-gif-luminous-finale")
+      local_rng = rng if rng is not None else random.Random(idx + total * 31)
+      allowed.add(local_rng.choice(["41-gif-luminous-finale", "59-rolling-credits-gif"]))
     return allowed
   return set(base_effs)
 
@@ -392,63 +430,109 @@ def render_bg_atmosphere(
     acc_hex: str = "",
     sec_hex: str = "",
     art_style: str = "",
+    active_effects: set[str] | None = None,
 ) -> str:
-  """Render veiled 1920x1080 background JPEG with optional fine-art painting textures & grain."""
+  """Render veiled 1920x1080 background JPEG composing all active fine-art textures, gradients, washes & halos."""
   if not PIL_OK:
     return ""
   w, h = 1920, 1080
+  effs = set(active_effects or ())
+  if art_style:
+    style_alias = {
+        "xuan-paper": "04-xuan-paper-fiber", "ink-wash": "05-ink-wash-vignette",
+        "watercolor": "14-watercolor-wash", "oil-canvas": "20-oil-canvas-weave",
+        "impressionist": "08-impressionist-bokeh", "dunhuang-halo": "36-dunhuang-mineral-halo",
+        "chiaroscuro": "37-chiaroscuro-spotlight",
+    }
+    if art_style in style_alias:
+      effs.add(style_alias[art_style])
+  if mesh_aura:
+    effs.add("06-fluid-mesh-gradient")
+  if film_grain:
+    effs.add("13-film-noir-grain")
+
   r, g, b = hex_to_tuple(bg_hex)
   base = Image.new("RGBA", (w, h), (r, g, b, 255))
   if image_path and Path(image_path).exists():
     try:
       src = Image.open(image_path).convert("RGBA")
       fitted = _cover_crop(src, w, h)
-      veil_alpha = 236 if is_dark else 228
+      veil_alpha = 228 if is_dark else 218
       veil = Image.new("RGBA", (w, h), (r, g, b, veil_alpha))
       base = Image.alpha_composite(fitted, veil)
     except OSError:
       pass
-  if mesh_aura and acc_hex and sec_hex:
-    ar, ag, ab = hex_to_tuple(acc_hex)
-    sr, sg, sb = hex_to_tuple(sec_hex)
+
+  ar, ag, ab = hex_to_tuple(acc_hex) if acc_hex else (64, 128, 128)
+  sr, sg, sb = hex_to_tuple(sec_hex) if sec_hex else (180, 130, 70)
+
+  if "06-fluid-mesh-gradient" in effs:
     aura = Image.new("RGBA", (w // 2, h // 2), (0, 0, 0, 0))
     ad = ImageDraw.Draw(aura)
-    al = 46 if is_dark else 30
-    ad.ellipse((-120, -100, 420, 380), fill=(ar, ag, ab, al))
-    ad.ellipse((560, 160, 1100, 620), fill=(sr, sg, sb, al))
-    ad.ellipse((200, 260, 640, 640), fill=(ar, ag, ab, al // 2))
-    aura = aura.filter(ImageFilter.GaussianBlur(radius=90)).resize((w, h), Image.Resampling.BILINEAR)
+    al = 62 if is_dark else 46
+    ad.ellipse((-120, -100, 440, 380), fill=(ar, ag, ab, al))
+    ad.ellipse((540, 150, 1080, 620), fill=(sr, sg, sb, al))
+    ad.ellipse((190, 250, 640, 640), fill=(ar, ag, ab, int(al * 0.65)))
+    aura = aura.filter(ImageFilter.GaussianBlur(radius=82)).resize((w, h), Image.Resampling.BILINEAR)
     base = Image.alpha_composite(base, aura)
-  if art_style and acc_hex and sec_hex:
-    ar, ag, ab = hex_to_tuple(acc_hex)
-    sr, sg, sb = hex_to_tuple(sec_hex)
-    art = Image.new("RGBA", (w // 2, h // 2), (0, 0, 0, 0))
-    dr = ImageDraw.Draw(art)
-    rng = random.Random(hash(art_style) & 0xFFFF)
-    if art_style == "xuan-paper":
-      for _ in range(180):
-        x0 = rng.randint(0, w // 2)
-        y0 = rng.randint(0, h // 2)
-        dr.line([(x0, y0), (x0 + rng.randint(18, 65), y0 + rng.randint(-3, 3))], fill=(ar, ag, ab, 14), width=1)
-    elif art_style in ("ink-wash", "chiaroscuro"):
-      ink_c = (10, 14, 12, 34) if not is_dark else (0, 0, 0, 68)
-      dr.ellipse((-180, -140, 360, 260), fill=ink_c)
-      dr.ellipse((620, 280, 1140, 680), fill=ink_c)
-      art = art.filter(ImageFilter.GaussianBlur(radius=75))
-    elif art_style in ("watercolor", "impressionist", "dunhuang-halo"):
-      pts = [(rng.randint(0, w // 2), rng.randint(0, h // 2), rng.randint(60, 190)) for _ in range(7)]
-      for idx_p, (px0, py0, rad) in enumerate(pts):
-        col = (ar, ag, ab, 24) if idx_p % 2 == 0 else (sr, sg, sb, 22)
-        dr.ellipse((px0 - rad, py0 - rad, px0 + rad, py0 + rad), fill=col)
-      art = art.filter(ImageFilter.GaussianBlur(radius=65))
-    elif art_style == "oil-canvas":
-      col = (255, 255, 255, 8) if is_dark else (80, 70, 55, 9)
-      for x0 in range(0, w // 2, 12):
-        dr.line([(x0, 0), (x0, h // 2)], fill=col, width=1)
-      for y0 in range(0, h // 2, 12):
-        dr.line([(0, y0), (w // 2, y0)], fill=col, width=1)
-    base = Image.alpha_composite(base, art.resize((w, h), Image.Resampling.BILINEAR))
-  if film_grain or art_style == "xuan-paper":
+
+  if "27-duotone-palette-shift" in effs:
+    duo = Image.new("RGBA", (w // 2, h // 2), (0, 0, 0, 0))
+    dd = ImageDraw.Draw(duo)
+    dd.polygon([(0, 0), (w // 2, 0), (0, h // 2)], fill=(ar, ag, ab, 42 if is_dark else 34))
+    dd.polygon([(w // 2, 0), (w // 2, h // 2), (0, h // 2)], fill=(sr, sg, sb, 36 if is_dark else 28))
+    duo = duo.filter(ImageFilter.GaussianBlur(radius=54)).resize((w, h), Image.Resampling.BILINEAR)
+    base = Image.alpha_composite(base, duo)
+
+  art = Image.new("RGBA", (w // 2, h // 2), (0, 0, 0, 0))
+  dr = ImageDraw.Draw(art)
+  need_blur = 0
+  if "04-xuan-paper-fiber" in effs:
+    rng_xp = random.Random(104)
+    warm_tint = (232, 222, 198, 22 if not is_dark else 10)
+    dr.rectangle((0, 0, w // 2, h // 2), fill=warm_tint)
+    for _ in range(360):
+      x0, y0 = rng_xp.randint(0, w // 2), rng_xp.randint(0, h // 2)
+      dr.line([(x0, y0), (x0 + rng_xp.randint(16, 72), y0 + rng_xp.randint(-5, 5))], fill=(ar, ag, ab, 24), width=1)
+  if "20-oil-canvas-weave" in effs:
+    col_w = (255, 255, 255, 16) if is_dark else (80, 70, 55, 18)
+    for x0 in range(0, w // 2, 9):
+      dr.line([(x0, 0), (x0, h // 2)], fill=col_w, width=1)
+    for y0 in range(0, h // 2, 9):
+      dr.line([(0, y0), (w // 2, y0)], fill=col_w, width=1)
+  if "05-ink-wash-vignette" in effs or "37-chiaroscuro-spotlight" in effs:
+    ink_c = (8, 12, 10, 48) if not is_dark else (0, 0, 0, 88)
+    dr.ellipse((-220, -160, 380, 280), fill=ink_c)
+    dr.ellipse((600, 260, 1180, 700), fill=ink_c)
+    if "37-chiaroscuro-spotlight" in effs:
+      dr.ellipse((240, 80, 740, 460), fill=(sr, sg, sb, 44 if is_dark else 26))
+    need_blur = max(need_blur, 68)
+  if "33-moving-spotlight-veil" in effs:
+    dr.polygon([(780, -40), (980, -40), (540, 580), (140, 580)], fill=(sr, sg, sb, 42 if is_dark else 28))
+    need_blur = max(need_blur, 48)
+  if "14-watercolor-wash" in effs or "08-impressionist-bokeh" in effs:
+    rng_wc = random.Random(214 if "14-watercolor-wash" in effs else 108)
+    cnt = 14 if "08-impressionist-bokeh" in effs else 9
+    for idx_p in range(cnt):
+      px0, py0, rad = rng_wc.randint(40, w // 2 - 40), rng_wc.randint(30, h // 2 - 30), rng_wc.randint(45, 175)
+      col = (ar, ag, ab, 36 if is_dark else 30) if idx_p % 2 == 0 else (sr, sg, sb, 32 if is_dark else 26)
+      dr.ellipse((px0 - rad, py0 - rad, px0 + rad, py0 + rad), fill=col, outline=(ar, ag, ab, 44) if "14-watercolor-wash" in effs else None, width=2)
+    need_blur = max(need_blur, 38 if "08-impressionist-bokeh" in effs else 56)
+  if "36-dunhuang-mineral-halo" in effs:
+    hcx, hcy = int(w * 0.38), int(h * 0.25)
+    for rr, ring_c in [(260, (ar, ag, ab, 44)), (200, (sr, sg, sb, 54)), (140, (217, 119, 6, 48))]:
+      dr.ellipse((hcx - rr, hcy - rr, hcx + rr, hcy + rr), outline=ring_c, width=10)
+    need_blur = max(need_blur, 34)
+  if "45-double-exposure-silhouette" in effs:
+    dr.ellipse((520, 40, 920, 440), fill=(ar, ag, ab, 46 if is_dark else 36))
+    dr.ellipse((620, 110, 980, 470), fill=(sr, sg, sb, 42 if is_dark else 34))
+    need_blur = max(need_blur, 28)
+
+  if need_blur > 0:
+    art = art.filter(ImageFilter.GaussianBlur(radius=need_blur))
+  base = Image.alpha_composite(base, art.resize((w, h), Image.Resampling.BILINEAR))
+
+  if "13-film-noir-grain" in effs or "04-xuan-paper-fiber" in effs:
     tile = _get_grain_tile()
     if tile is not None:
       grain = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -868,6 +952,157 @@ def render_spotlight_beam_png(out_path: Path, acc_hex: str, sec_hex: str, is_dar
 
   out_path.parent.mkdir(parents=True, exist_ok=True)
   canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_brush_flourish_png(out_path: Path, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
+  """03-brush-calligraphy-mask: Expressive swept Sumi brush flourish PNG behind hero/heading zone."""
+  if not PIL_OK:
+    return ""
+  w, h = 960, 540
+  canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  draw = ImageDraw.Draw(canvas)
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+  pts = [(110 + k * 24, int(196 + math.sin(k * 0.25) * 18 - k * 1.4)) for k in range(30)]
+  for off_y, wd, col in [(0, 26, acc + (42 if is_dark else 34)), (8, 12, sec + (52 if is_dark else 40))]:
+    spts = [(x, y + off_y) for x, y in pts]
+    draw.line(spts, fill=col, width=wd)
+  canvas = canvas.filter(ImageFilter.GaussianBlur(radius=3))
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_celadon_mountain_png(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
+  """09-celadon-mountain-ridge: Layered misty Song-style celadon mountain horizon along lower canvas."""
+  if not PIL_OK:
+    return ""
+  w, h = 960, 540
+  canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+  for base_y, amp, freq, phase, col, al in [
+      (452, 46, 2.3, 0.2, sec, 34 if is_dark else 28),
+      (472, 34, 3.1, 1.4, acc, 44 if is_dark else 36),
+      (490, 24, 3.8, 2.6, acc, 58 if is_dark else 48),
+  ]:
+    pts = [(0, h)]
+    for k in range(49):
+      u = k / 48.0
+      yy = base_y - abs(math.sin(u * math.pi * freq + phase)) * amp - math.cos(u * math.pi * 1.3) * 10
+      pts.append((u * w, yy))
+    pts.append((w, h))
+    ridge = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(ridge).polygon(pts, fill=col + (al,))
+    canvas = Image.alpha_composite(canvas, ridge.filter(ImageFilter.GaussianBlur(radius=2)))
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_torn_paper_png(out_path: Path, bg_hex: str, acc_hex: str, is_dark: bool) -> str:
+  """17-torn-paper-collage: Deckled torn Xuan-paper collage strip with cast shadow along right margin."""
+  if not PIL_OK:
+    return ""
+  w, h = 960, 540
+  canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  rng = random.Random(117)
+  bg = hex_to_tuple(bg_hex)
+  acc = hex_to_tuple(acc_hex)
+  paper_c = (min(255, bg[0] + 18), min(255, bg[1] + 16), min(255, bg[2] + 10)) if not is_dark else acc
+  pts = [(w, 0)]
+  for k in range(36):
+    pts.append((w * 0.86 + rng.randint(-12, 12), k * (h / 35.0)))
+  pts.append((w, h))
+  sh = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  ImageDraw.Draw(sh).polygon([(px0 - 7, py0 + 3) for px0, py0 in pts], fill=(0, 0, 0, 48 if is_dark else 28))
+  canvas = Image.alpha_composite(canvas, sh.filter(ImageFilter.GaussianBlur(radius=5)))
+  ly = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  ImageDraw.Draw(ly).polygon(pts, fill=paper_c + (54 if is_dark else 140,))
+  ImageDraw.Draw(ly).line(pts[1:-1], fill=acc + (90,), width=2)
+  canvas = Image.alpha_composite(canvas, ly)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_frosted_glass_png(out_path: Path, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
+  """21-frosted-glassmorphism: Luminous diagonal refractive frosted-glass sheen in background."""
+  if not PIL_OK:
+    return ""
+  w, h = 960, 540
+  canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+  sh = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  sd = ImageDraw.Draw(sh)
+  sd.polygon([(620, 40), (920, 40), (760, 490), (460, 490)], fill=(255, 255, 255, 22 if is_dark else 75))
+  sd.line([(620, 40), (920, 40)], fill=acc + (95,), width=2)
+  sd.line([(460, 490), (760, 490)], fill=sec + (75,), width=2)
+  canvas = Image.alpha_composite(canvas, sh.filter(ImageFilter.GaussianBlur(radius=12)))
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_sculptural_numeral_png(out_path: Path, num_txt: str, acc_hex: str, is_dark: bool, font_hint: str) -> str:
+  """28-text-subject-interweave: Large semi-transparent display numeral watermark creating depth behind cards."""
+  if not PIL_OK:
+    return ""
+  w, h = 420, 280
+  canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  acc = hex_to_tuple(acc_hex)
+  fnt = _load_pil_font(220, font_hint)
+  ImageDraw.Draw(canvas).text((w - 20, h // 2), num_txt, fill=acc + (30 if is_dark else 26,), font=fnt, anchor="rm")
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_ink_splash_png(out_path: Path, acc_hex: str, is_dark: bool) -> str:
+  """46-ink-splash-expand: Expressive Sumi ink burst & radial droplets at bottom-right margin."""
+  if not PIL_OK:
+    return ""
+  w, h = 320, 240
+  canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  draw = ImageDraw.Draw(canvas)
+  col = hex_to_tuple(acc_hex) if is_dark else (28, 32, 30)
+  rng = random.Random(146)
+  cx, cy = 220, 155
+  draw.ellipse((cx - 34, cy - 26, cx + 34, cy + 26), fill=col + (56,))
+  for k in range(18):
+    ang = k * (math.pi * 2 / 18) + rng.uniform(-0.15, 0.15)
+    dist = rng.uniform(36, 118)
+    rad = rng.uniform(3, 11)
+    dx, dy = cx + math.cos(ang) * dist, cy + math.sin(ang) * dist * 0.72
+    draw.ellipse((dx - rad, dy - rad, dx + rad, dy + rad), fill=col + (rng.randint(36, 82),))
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_cinnabar_seal_png(out_path: Path, glyph: str = "印", intaglio: bool = False) -> str:
+  """25/42: Carved traditional vermilion cinnabar seal stamp PNG (relief or intaglio)."""
+  if not PIL_OK:
+    return ""
+  sz = 128
+  img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+  d = ImageDraw.Draw(img)
+  red = (185, 28, 28, 225)
+  ivory = (252, 248, 242, 235)
+  if intaglio:
+    d.rounded_rectangle((8, 8, sz - 8, sz - 8), radius=14, fill=red)
+    d.rounded_rectangle((16, 16, sz - 16, sz - 16), radius=10, outline=ivory, width=3)
+    fnt = _load_pil_font(56, "Noto Serif SC")
+    d.text((sz // 2, sz // 2), glyph[:2], fill=ivory, font=fnt, anchor="mm")
+  else:
+    d.rounded_rectangle((8, 8, sz - 8, sz - 8), radius=10, outline=red, width=6)
+    d.rounded_rectangle((18, 18, sz - 18, sz - 18), radius=6, outline=red, width=2)
+    fnt = _load_pil_font(52, "Noto Serif SC")
+    d.text((sz // 2, sz // 2), glyph[:2], fill=red, font=fnt, anchor="mm")
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  img.save(out_path, "PNG")
   return str(out_path)
 
 
@@ -1422,20 +1657,8 @@ def _render_slide_into(
     }
 
   def render_chrome(slide_obj, c: dict[str, Any], sec_txt: str, foot: str, bg_img: str | None, is_d: bool, draw_bg: bool = True):
+    arch_cur = sdata.get("archetype", "three_pillars")
     if draw_bg:
-      art_style = ""
-      for aid, astyle in [
-          ("04-xuan-paper-fiber", "xuan-paper"),
-          ("05-ink-wash-vignette", "ink-wash"),
-          ("14-watercolor-wash", "watercolor"),
-          ("20-oil-canvas-weave", "oil-canvas"),
-          ("08-impressionist-bokeh", "impressionist"),
-          ("36-dunhuang-mineral-halo", "dunhuang-halo"),
-          ("37-chiaroscuro-spotlight", "chiaroscuro"),
-      ]:
-        if aid in effs:
-          art_style = astyle
-          break
       norm_bg = resolve_and_downsample_image(bg_img, asset_dir, bp_dir=bp_dir, stats_sink=downsample_stats) if bg_img else None
       bg_out = asset_dir / f"bg_{pg:02d}_{'d' if is_d else 'l'}.jpg"
       made_bg = render_bg_atmosphere(
@@ -1443,42 +1666,38 @@ def _render_slide_into(
           bg_out,
           c["bg_hx"],
           is_d,
-          mesh_aura=("06-fluid-mesh-gradient" in effs),
-          film_grain=("13-film-noir-grain" in effs),
           acc_hex=c["acc_hx"],
           sec_hex=c["sec_hx"],
-          art_style=art_style,
+          active_effects=effs,
       )
       if made_bg and Path(made_bg).exists():
         slide_obj.shapes.add_picture(made_bg, px(0), px(0), px(1920), px(1080))
       else:
         add_rect(slide_obj, 0, 0, 1920, 1080, fill=c["bg"])
-      # Background-layer video-derived effects (strictly behind all cards & textboxes -> 0 occlusion)
-      if "52-floating-cloud-mist-gif" in effs:
-        mist_gif = render_floating_mist_gif(asset_dir / f"mist_{pg:02d}.gif", c["bg_hx"], c["acc_hx"], c["sec_hx"], is_d)
-        if mist_gif and Path(mist_gif).exists():
-          pic_ms = slide_obj.shapes.add_picture(mist_gif, px(0), px(884), px(1920), px(112))
-          pic_ms.name = "!!cloud_mist_gif"
       if "54-gradient-fade-veil" in effs:
         if bg_img and Path(bg_img).exists():
           add_gradient_fade_rect(slide_obj, 0, 80, 1260, 916, c["bg_hx"], a_start=86000, a_mid=38000, name="!!grad_fade_veil")
         else:
           add_gradient_fade_rect(slide_obj, 0, 80, 1260, 916, c["acc_hx"], a_start=11000, a_mid=3500, name="!!grad_fade_veil")
-      if "51-layered-wave-papercut" in effs:
-        wp = render_wave_papercut_png(asset_dir / f"wave_pc_{pg:02d}.png", c["bg_hx"], c["acc_hx"], c["sec_hx"], is_d)
-        if wp and Path(wp).exists():
-          pic_wp = slide_obj.shapes.add_picture(wp, px(0), px(0), px(1920), px(1080))
-          pic_wp.name = "!!wave_papercut"
-      if "53-chinese-lattice-window" in effs:
-        cw_img = render_chinese_window_png(asset_dir / f"lattice_{pg:02d}.png", c["acc_hx"], c["sec_hx"], is_d)
-        if cw_img and Path(cw_img).exists():
-          pic_cw = slide_obj.shapes.add_picture(cw_img, px(0), px(0), px(1920), px(1080))
-          pic_cw.name = "!!lattice_window"
-      if "57-letter-o-spotlight-beam" in effs:
-        sb_img = render_spotlight_beam_png(asset_dir / f"spotbeam_{pg:02d}.png", c["acc_hx"], c["sec_hx"], is_d)
-        if sb_img and Path(sb_img).exists():
-          pic_sb = slide_obj.shapes.add_picture(sb_img, px(0), px(0), px(1920), px(1080))
-          pic_sb.name = "!!spot_beam"
+      bg_layers = [
+          ("52-floating-cloud-mist-gif", lambda: render_floating_mist_gif(asset_dir / f"mist_{pg:02d}.gif", c["bg_hx"], c["acc_hx"], c["sec_hx"], is_d), (0, 884, 1920, 112), "!!cloud_mist_gif"),
+          ("51-layered-wave-papercut", lambda: render_wave_papercut_png(asset_dir / f"wave_pc_{pg:02d}.png", c["bg_hx"], c["acc_hx"], c["sec_hx"], is_d), (0, 0, 1920, 1080), "!!wave_papercut"),
+          ("53-chinese-lattice-window", lambda: render_chinese_window_png(asset_dir / f"lattice_{pg:02d}.png", c["acc_hx"], c["sec_hx"], is_d), (0, 0, 1920, 1080), "!!lattice_window"),
+          ("57-letter-o-spotlight-beam", lambda: render_spotlight_beam_png(asset_dir / f"spotbeam_{pg:02d}.png", c["acc_hx"], c["sec_hx"], is_d), (0, 0, 1920, 1080), "!!spot_beam"),
+          ("03-brush-calligraphy-mask", lambda: render_brush_flourish_png(asset_dir / f"brush_{pg:02d}.png", c["acc_hx"], c["sec_hx"], is_d), (0, 0, 1920, 1080), "!!brush_flourish"),
+          ("17-torn-paper-collage", lambda: render_torn_paper_png(asset_dir / f"torn_{pg:02d}.png", c["bg_hx"], c["acc_hx"], is_d), (0, 0, 1920, 1080), "!!torn_paper"),
+          ("21-frosted-glassmorphism", lambda: render_frosted_glass_png(asset_dir / f"glass_{pg:02d}.png", c["acc_hx"], c["sec_hx"], is_d), (0, 0, 1920, 1080), "!!frosted_glass"),
+          ("28-text-subject-interweave", lambda: render_sculptural_numeral_png(asset_dir / f"num_{pg:02d}.png", f"{pg:02d}", c["acc_hx"], is_d, template["font_serif"]), (1440, 110, 420, 280), "!!interweave_num"),
+          ("46-ink-splash-expand", lambda: render_ink_splash_png(asset_dir / f"splash_{pg:02d}.png", c["acc_hx"], is_d), (1560, 760, 320, 240), "!!ink_splash"),
+      ]
+      if arch_cur not in ("gif_ending", "references_grid"):
+        bg_layers.append(("09-celadon-mountain-ridge", lambda: render_celadon_mountain_png(asset_dir / f"ridge_{pg:02d}.png", c["bg_hx"], c["acc_hx"], c["sec_hx"], is_d), (0, 0, 1920, 1080), "!!celadon_ridge"))
+      for eid, builder, (lx, ly, lw, lh), lname in bg_layers:
+        if eid in effs:
+          out_art = builder()
+          if out_art and Path(out_art).exists():
+            pic_ly = slide_obj.shapes.add_picture(out_art, px(lx), px(ly), px(lw), px(lh))
+            pic_ly.name = lname
     else:
       # Mask only top/bottom header & footer strips so full-bleed spotlight veils stay crisp inside 80..996
       add_rect(slide_obj, 0, 0, 1920, 80, fill=c["bg"])
@@ -1494,6 +1713,9 @@ def _render_slide_into(
     add_rect(slide_obj, 80, 78, 1760, 1.5, fill=c["line"])
     ribbon_w = max(120, int(1760 * (pg / max(1, total)))) if "12-progress-ribbon-sync" in effs else 260
     add_rect(slide_obj, 80, 77, ribbon_w, 3, fill=c["acc"], name="!!progress_ribbon")
+    if "12-progress-ribbon-sync" in effs:
+      pdot = slide_obj.shapes.add_shape(MSO_SHAPE.OVAL, px(80 + ribbon_w - 6), px(73), px(12), px(12))
+      pdot.fill.solid(); pdot.fill.fore_color.rgb = c["sec"]; pdot.line.fill.background(); pdot.name = "!!progress_ribbon_dot"
     add_rect(slide_obj, 80, 996, 1760, 1.5, fill=c["line"])
     add_tb(slide_obj, 80, 1006, 1760, 62, foot, pt=10.5, col=c["muted"], valign=MSO_ANCHOR.MIDDLE)
 
@@ -1526,7 +1748,8 @@ def _render_slide_into(
       if attr_txt or label:
         cnv = p._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
         if cnv is not None:
-          cnv.set("descr", f"{label} | {attr_txt}".strip(" |") if attr_txt else str(label))
+          raw_desc = f"{label} | {attr_txt}".strip(" |") if attr_txt else str(label)
+          cnv.set("descr", _clamp_text(raw_desc, 255))
       return p
     if not is_chart and empty_image_slots is not None:
       empty_image_slots.append({"slide": pg, "archetype": sdata.get("archetype", ""), "slot": name or label or "image"})
@@ -1789,40 +2012,140 @@ def _render_slide_into(
     add_tb(sl, 96, 98, 900, 52, ct.get("eyebrow", "学术规范 · 权威溯源"), pt=13, col=c["acc"], bold=True)
     add_tb(sl, 96, 140, 1600, 96, ct.get("title", "参考文献与官方数据公报"), pt=28, col=c["ink"], font=template["font_serif"], bold=True)
     add_rect(sl, 96, 238, 1728, 3, fill=c["acc"])
-    items = list(ct.get("items", []))
+    items = []
+    for raw_it in ct.get("items", []):
+      items.append({"num": " ".join(str(raw_it.get("num", "")).split()), "citation": " ".join(str(raw_it.get("citation", "")).split())})
     if credits:
-      items.append({"num": "[图源]", "citation": "Image Credits: " + "; ".join(credits[:6])})
+      clean_cr = [" ".join(str(cr).split()) for cr in credits if str(cr).strip()]
+      if clean_cr:
+        items.append({"num": "[图源]", "citation": _clamp_text("Image Credits: " + "; ".join(clean_cr), 110)})
     step_y = min(102, int(700 / max(1, len(items))))
     for ri, it in enumerate(items[:9]):
       ry = 250 + ri * step_y
       add_rect(sl, 96, ry + step_y - 6, 1728, 1, fill=c["line"])
       add_tb(sl, 96, ry + 4, 1728, step_y - 12, f"{it.get('num', '')}  {it.get('citation', '')}", pt=13 if len(items) <= 7 else 11.5, col=c["ink"], valign=MSO_ANCHOR.MIDDLE, ls=1.36)
 
-  # Apply 5-stage artistic & transition overlays (0 RGB glitch, zero text overflow)
+  # Apply 5-stage gutter, frame, GIF & native motion overlays (all 60 effects mapped, zero text occlusion)
+  if "01-curtain-doors-split" in effs and arch not in ("gif_ending", "references_grid"):
+    for cx0, tx0 in [(0, 26), (1894, 1892)]:
+      add_rect(sl, cx0, 0, 26, 1080, fill=c["ink"], alpha=28, name="!!curtain_drape")
+      add_rect(sl, tx0, 80, 2, 916, fill=c["acc"], alpha=75)
   if "02-cinematic-letterbox" in effs:
     bar_col = RGBColor(0x06, 0x08, 0x07)
-    add_rect(sl, 0, 0, 1920, 8, fill=bar_col)
-    add_rect(sl, 0, 1072, 1920, 8, fill=bar_col)
+    add_rect(sl, 0, 0, 1920, 22, fill=bar_col, name="!!letterbox_top")
+    add_rect(sl, 0, 1058, 1920, 22, fill=bar_col, name="!!letterbox_bot")
   if "07-gold-foil-filigree" in effs:
     gold = RGBColor(0xC5, 0x9B, 0x27)
-    add_rect(sl, 62, 84, 1796, 908, fill=None, border=gold, border_pt=1.2)
-    add_rect(sl, 70, 92, 1780, 892, fill=None, border=gold, border_pt=0.6)
+    add_rect(sl, 58, 82, 1804, 912, fill=None, border=gold, border_pt=1.5, name="!!gold_filigree")
+    add_rect(sl, 66, 90, 1788, 896, fill=None, border=gold, border_pt=0.7)
+    for fx, fy in [(58, 82), (1852, 82), (58, 984), (1852, 984)]:
+      dm = sl.shapes.add_shape(MSO_SHAPE.DIAMOND, px(fx - 4), px(fy - 4), px(16), px(16))
+      dm.fill.solid(); dm.fill.fore_color.rgb = gold; dm.line.fill.background()
   if "10-museum-mat-frame" in effs:
-    add_rect(sl, 58, 84, 1804, 908, fill=None, border=c["line"], border_pt=2.0)
+    add_rect(sl, 0, 80, 38, 916, fill=c["surf"], alpha=85, name="!!museum_mat_l")
+    add_rect(sl, 1882, 80, 38, 916, fill=c["surf"], alpha=85, name="!!museum_mat_r")
+    add_rect(sl, 52, 84, 1816, 908, fill=None, border=c["line"], border_pt=2.2)
+  if "11-infinite-canvas-pan" in effs and arch not in ("gif_ending", "references_grid"):
+    for ky in (340, 480, 620):
+      add_rect(sl, 1882, ky, 18, 4, fill=c["acc"], alpha=70)
+      add_rect(sl, 1894, ky - 8, 4, 20, fill=c["sec"], alpha=70)
+  if "15-gongbi-ruled-border" in effs:
+    for hx, hy, sx, sy in [(64, 88, 1, 1), (1856, 88, -1, 1), (64, 986, 1, -1), (1856, 986, -1, -1)]:
+      add_rect(sl, hx if sx > 0 else hx - 32, hy, 32, 2.5, fill=c["acc"])
+      add_rect(sl, hx, hy if sy > 0 else hy - 32, 2.5, 32, fill=c["acc"])
+    add_rect(sl, 64, 140, 1.5, 796, fill=c["line"])
+    add_rect(sl, 1856, 140, 1.5, 796, fill=c["line"])
+  if "16-scroll-marquee-reel" in effs and arch not in ("gif_ending", "references_grid"):
+    for rx in (32, 1874):
+      add_rect(sl, rx, 118, 14, 844, fill=c["ink"], alpha=72, rounded=True, name="!!scroll_reel_rod")
+      add_rect(sl, rx - 3, 108, 20, 16, fill=c["acc"], rounded=True)
+      add_rect(sl, rx - 3, 958, 20, 16, fill=c["acc"], rounded=True)
+  if "18-bento-grid-mosaic" in effs and arch not in ("gif_ending", "references_grid"):
+    for bx in (48, 1864):
+      for by in (180, 380, 580, 780):
+        add_rect(sl, bx, by, 8, 8, fill=c["acc"], alpha=55)
+        add_rect(sl, bx + 2, by + 24, 4, 38, fill=c["line"], alpha=65)
+  if "19-accordion-expand-panel" in effs and arch not in ("gif_ending", "references_grid"):
+    for ai, ax in enumerate((1864, 1878, 1892)):
+      add_rect(sl, ax, 140 + ai * 36, 12, 800 - ai * 72, fill=(c["acc"] if ai == 0 else c["sec"]), alpha=78 - ai * 18, rounded=True, name="!!accordion_spine")
+  if "22-origami-panel-fold" in effs and arch not in ("gif_ending", "references_grid"):
+    tri = sl.shapes.add_shape(MSO_SHAPE.RIGHT_TRIANGLE, px(1846), px(82), px(58), px(58))
+    tri.rotation = 180; tri.fill.solid(); tri.fill.fore_color.rgb = c["acc"]; tri.line.fill.background(); tri.name = "!!origami_fold"
+  if "23-polaroid-scatter-deal" in effs and arch not in ("gif_ending", "references_grid"):
+    for cx_m, cy_m, rot_m in [(44, 82, 0), (1842, 956, 180)]:
+      tab = sl.shapes.add_shape(MSO_SHAPE.RIGHT_TRIANGLE, px(cx_m), px(cy_m), px(34), px(34))
+      tab.rotation = rot_m; tab.fill.solid(); tab.fill.fore_color.rgb = c["sec"]; tab.line.fill.background()
   if "24-woodblock-print-frame" in effs:
-    add_rect(sl, 60, 86, 1800, 904, fill=None, border=c["ink"], border_pt=2.5)
-    add_rect(sl, 68, 94, 1784, 888, fill=None, border=c["acc"], border_pt=0.8)
-  if "15-gongbi-ruled-border" in effs or "50-hud-radar-scanline" in effs:
-    for hx, hy, sx, sy in [(68, 90, 1, 1), (1852, 90, -1, 1), (68, 984, 1, -1), (1852, 984, -1, -1)]:
-      add_rect(sl, hx if sx > 0 else hx - 26, hy, 26, 2, fill=c["acc"])
-      add_rect(sl, hx, hy if sy > 0 else hy - 26, 2, 26, fill=c["acc"])
-  if "09-celadon-mountain-ridge" in effs and arch not in ("gif_ending", "references_grid"):
-    add_rect(sl, 0, 976, 1920, 20, fill=c["acc"], alpha=16)
-    add_rect(sl, 0, 986, 1280, 10, fill=c["sec"], alpha=14)
-  if ("25-cinnabar-seal-accent" in effs or "42-ink-calligraphy-seal" in effs) and arch not in ("cover_cutout", "gif_ending"):
-    vermilion = RGBColor(0xB9, 0x1C, 0x1C)
-    add_rect(sl, 1812, 946, 28, 28, fill=None, border=vermilion, border_pt=1.8)
-    add_rect(sl, 1818, 952, 16, 16, fill=vermilion, alpha=75)
+    add_rect(sl, 56, 84, 1808, 908, fill=None, border=c["ink"], border_pt=2.8, name="!!woodblock_frame")
+    add_rect(sl, 66, 94, 1788, 888, fill=None, border=c["acc"], border_pt=1.0)
+  if "25-cinnabar-seal-accent" in effs and arch not in ("cover_cutout", "gif_ending"):
+    seal_png = render_cinnabar_seal_png(asset_dir / f"seal25_{pg:02d}.png", glyph="雅鉴", intaglio=True)
+    if seal_png and Path(seal_png).exists():
+      sl.shapes.add_picture(seal_png, px(1798), px(926), px(58), px(58)).name = "!!cinnabar_seal"
+  if "26-multi-layer-parallax" in effs and arch not in ("gif_ending", "references_grid"):
+    add_rect(sl, 16, 160, 8, 520, fill=c["acc"], alpha=42)
+    add_rect(sl, 30, 320, 5, 580, fill=c["sec"], alpha=62)
+    add_rect(sl, 1888, 120, 6, 600, fill=c["sec"], alpha=48)
+  if "29-color-crop-magnifier" in effs and arch not in ("cover_cutout", "gif_ending", "references_grid"):
+    lp = sl.shapes.add_shape(MSO_SHAPE.OVAL, px(1816), px(910), px(48), px(48))
+    lp.fill.background(); lp.line.color.rgb = c["acc"]; lp.line.width = Pt(2.6); lp.name = "!!magnifier_lens"
+    add_rect(sl, 1854, 950, 22, 5, fill=c["sec"]).rotation = 45.0
+  if "30-phone-screen-scroll" in effs and arch not in ("gif_ending", "references_grid"):
+    add_rect(sl, 1884, 210, 8, 660, fill=c["line"], alpha=60, rounded=True)
+    thumb_y = 210 + int(540 * ((pg - 1) / max(1, total - 1))) if total > 1 else 210
+    add_rect(sl, 1882, thumb_y, 12, 120, fill=c["acc"], rounded=True, name="!!phone_scroll_thumb")
+  if "32-fan-card-relay" in effs and arch not in ("gif_ending", "references_grid"):
+    for ri_f, rsz in enumerate((92, 64)):
+      arc_d = sl.shapes.add_shape(MSO_SHAPE.OVAL, px(1834 - rsz // 2), px(934 - rsz // 2), px(rsz), px(rsz))
+      arc_d.fill.background(); arc_d.line.color.rgb = (c["acc"] if ri_f == 0 else c["sec"]); arc_d.line.width = Pt(1.4)
+  if "34-camera-shutter-iris" in effs and arch not in ("gif_ending", "references_grid"):
+    iris = sl.shapes.add_shape(MSO_SHAPE.OVAL, px(34), px(22), px(34), px(34))
+    iris.fill.background(); iris.line.color.rgb = c["acc"]; iris.line.width = Pt(2.0); iris.name = "!!shutter_iris"
+  if "35-trigger-stage-deduction" in effs and arch not in ("gif_ending", "references_grid"):
+    add_rect(sl, 1590, 968, 220, 2, fill=c["line"])
+    for ni in range(4):
+      nd = sl.shapes.add_shape(MSO_SHAPE.OVAL, px(1590 + ni * 70), px(961), px(16), px(16))
+      is_cur = (ni == min(3, int(round((pg - 1) / max(1, total - 1) * 3))))
+      nd.fill.solid(); nd.fill.fore_color.rgb = (c["acc"] if is_cur else c["surf"])
+      nd.line.color.rgb = c["acc"]; nd.line.width = Pt(1.5)
+  if "38-bang-morph-pair" in effs:
+    dm_m = sl.shapes.add_shape(MSO_SHAPE.DIAMOND, px(1498), px(33), px(18), px(18))
+    dm_m.fill.solid(); dm_m.fill.fore_color.rgb = c["sec"]; dm_m.line.fill.background(); dm_m.name = "!!morph_beacon"
+  if "39-zoom-into-detail" in effs and arch not in ("gif_ending", "references_grid"):
+    for zx, zy, sx_z, sy_z in [(42, 82, 1, 1), (1878, 82, -1, 1), (42, 992, 1, -1), (1878, 992, -1, -1)]:
+      add_rect(sl, zx if sx_z > 0 else zx - 42, zy, 42, 3.5, fill=c["sec"])
+      add_rect(sl, zx, zy if sy_z > 0 else zy - 42, 3.5, 42, fill=c["sec"])
+  if "40-3d-flip-card" in effs and arch not in ("gif_ending", "references_grid"):
+    add_rect(sl, 76, 988, 1776, 7, fill=c["ink"], alpha=32)
+    add_rect(sl, 1852, 94, 7, 901, fill=c["ink"], alpha=28)
+  if "41-gif-luminous-finale" in effs and arch not in ("gif_ending",):
+    arc_orb = sl.shapes.add_shape(MSO_SHAPE.OVAL, px(1776), px(934), px(22), px(22))
+    arc_orb.fill.solid(); arc_orb.fill.fore_color.rgb = c["sec"]; arc_orb.line.fill.background()
+  if "42-ink-calligraphy-seal" in effs and arch not in ("cover_cutout", "gif_ending"):
+    seal42 = render_cinnabar_seal_png(asset_dir / f"seal42_{pg:02d}.png", glyph="传薪", intaglio=False)
+    if seal42 and Path(seal42).exists():
+      sl.shapes.add_picture(seal42, px(1736), px(926), px(58), px(58)).name = "!!calligraphy_seal"
+    add_rect(sl, 1802, 922, 4, 64, fill=c["ink"], alpha=70)
+  if "43-morph-number-counter" in effs and arch not in ("gif_ending",):
+    for ci_n in range(5):
+      add_rect(sl, 1650 + ci_n * 38, 976, 28, 8, fill=(c["acc"] if ci_n <= int(pg % 5) else c["line"]), rounded=True)
+  if "44-3d-model-turntable" in effs and arch not in ("gif_ending", "references_grid"):
+    orb_ring = sl.shapes.add_shape(MSO_SHAPE.OVAL, px(1778), px(942), px(82), px(34))
+    orb_ring.fill.background(); orb_ring.line.color.rgb = c["acc"]; orb_ring.line.width = Pt(2.0); orb_ring.name = "!!turntable_ring"
+  if "47-word-fragment-assemble" in effs and arch not in ("gif_ending",):
+    for tx_a, ty_a, sz_a in [(1782, 930, 12), (1804, 944, 16), (1828, 928, 10), (1814, 966, 14)]:
+      add_rect(sl, tx_a, ty_a, sz_a, sz_a, fill=c["sec"], alpha=72)
+  if "48-video-in-text-knockout" in effs and arch not in ("gif_ending",):
+    add_rect(sl, 80, 68, 440, 10, fill=c["sec"], alpha=42)
+  if "49-typewriter-char-reveal" in effs and arch not in ("gif_ending",):
+    add_rect(sl, 62, 27, 8, 28, fill=c["acc"], name="!!typewriter_cursor")
+  if "50-hud-radar-scanline" in effs:
+    for hx, hy, sx, sy in [(46, 86, 1, 1), (1874, 86, -1, 1), (46, 990, 1, -1), (1874, 990, -1, -1)]:
+      add_rect(sl, hx if sx > 0 else hx - 30, hy, 30, 2.5, fill=c["acc"])
+      add_rect(sl, hx, hy if sy > 0 else hy - 30, 2.5, 30, fill=c["acc"])
+    for ry_h in range(200, 900, 140):
+      add_rect(sl, 24, ry_h, 14, 1.5, fill=c["acc"], alpha=55)
+
   # Foreground-margin GIF badge overlays (placed strictly in open gutters -> 0 text occlusion)
   if "55-sunburst-progress-gif" in effs and arch not in ("cover_cutout", "spotlight_steps", "gif_ending", "references_grid"):
     pct_lbl = f"{int(round((pg / max(1, total)) * 100))}%"
@@ -1854,17 +2177,22 @@ def _render_slide_into(
         sl.shapes.add_picture(vn_gif, px(700), px(94), px(102), px(102)).name = "!!vinyl_gif"
       else:
         sl.shapes.add_picture(vn_gif, px(1716), px(862), px(124), px(124)).name = "!!vinyl_gif"
-  if (transition_mode or "auto").lower() in ("auto", "mixed"):
-    if "60-scroll-zoom-reveal" in effs and arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence"):
+
+  # Native PowerPoint slide transitions driven dynamically by selected stage effects
+  if (transition_mode or "auto").lower() in ("auto", "mixed") and not is_wps:
+    morph_locked = arch in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence")
+    if "38-bang-morph-pair" in effs and not morph_locked and arch != "gif_ending":
+      set_morph(sl, 780)
+    elif "60-scroll-zoom-reveal" in effs and not morph_locked:
       set_std_transition(sl, '<p:zoom dir="in"/>')
-    elif arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence", "gif_ending"):
-      if "01-curtain-doors-split" in effs and arch == "cover_cutout":
+    elif not morph_locked and arch != "gif_ending":
+      if "01-curtain-doors-split" in effs:
         set_std_transition(sl, '<p:split orient="vert" inout="out"/>')
-      elif "34-camera-shutter-iris" in effs and pg % 3 == 0:
+      elif "34-camera-shutter-iris" in effs:
         set_std_transition(sl, '<p:wheel spokes="8"/>')
-      elif "22-origami-panel-fold" in effs and pg % 4 == 0:
+      elif "22-origami-panel-fold" in effs:
         set_std_transition(sl, '<p:blinds dir="vert"/>')
-      elif "11-infinite-canvas-pan" in effs and arch == "scroll_timeline":
+      elif "11-infinite-canvas-pan" in effs:
         set_std_transition(sl, '<p:push dir="r"/>')
 
 
@@ -1896,7 +2224,7 @@ def compile_deck_pptx(
   attribution_map: dict[str, str] = {}
   if media_manifest:
     for item in media_manifest.get("items", []):
-      attr = item.get("attribution")
+      attr = " ".join(str(item.get("attribution") or "").split())
       if attr:
         if attr not in credits:
           credits.append(attr)
@@ -1909,7 +2237,7 @@ def compile_deck_pptx(
   total = len(slides_data)
   editable_titles = bool((req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
   group_members = list((req_card or {}).get("group_members") or blueprint.get("group_members") or [])
-  seed_val = derive_deterministic_seed(blueprint, req_card, cli_seed=effect_seed)
+  seed_val, seed_source = resolve_effect_seed(blueprint, req_card, cli_seed=effect_seed)
   reg_raw = (req_card or {}).get("register") or blueprint.get("register")
   reg_id, reg_recognized = normalize_register(reg_raw)
   spot_count = sum(1 for s in slides_data if s.get("archetype") == "spotlight_steps")
@@ -1917,12 +2245,17 @@ def compile_deck_pptx(
   downsample_stats: list[dict[str, Any]] = []
   empty_image_slots: list[dict[str, Any]] = []
   slide_effects_log: list[dict[str, Any]] = []
+  recent_effects: set[str] = set()
 
   for idx, sdata in enumerate(slides_data):
     sl = prs.slides.add_slide(blank)
     arch = sdata.get("archetype", "three_pillars")
     rng = random.Random(seed_val + idx * 97)
-    effs = resolve_slide_effects(idx, total, sdata, blueprint, req_card, is_wps=is_wps, rng=rng)
+    effs = resolve_slide_effects(
+        idx, total, sdata, blueprint, req_card,
+        is_wps=is_wps, rng=rng, recent_effects=recent_effects,
+    )
+    recent_effects = set(effs)
     slide_edit = bool(sdata.get("editable_titles", editable_titles))
     slide_effects_log.append({
         "slide": idx + 1,
@@ -1945,10 +2278,10 @@ def compile_deck_pptx(
         attribution_map=attribution_map,
     )
 
-  # Embed provenance metadata in OOXML core_properties (#55)
-  prs.core_properties.category = f"PPT-No-AI | {template['id']} | {reg_id}"
+  # Embed provenance metadata in OOXML core_properties safely clamped to <= 255 chars (P0)
+  prs.core_properties.category = _clamp_text(f"PPT-No-AI | {template['id']} | {reg_id}", 255)
   if credits:
-    prs.core_properties.comments = "Image Credits: " + "; ".join(credits[:20])
+    prs.core_properties.comments = _clamp_text("Image Credits: " + "; ".join(credits), 255)
 
   out_pptx.parent.mkdir(parents=True, exist_ok=True)
   prs.save(str(out_pptx))
@@ -1961,6 +2294,7 @@ def compile_deck_pptx(
       "register": reg_id,
       "register_recognized": reg_recognized,
       "effect_seed": seed_val,
+      "seed_source": seed_source,
       "slide_effects": slide_effects_log,
       "downsampled_images": downsample_stats,
       "empty_image_slots": empty_image_slots,
@@ -2003,7 +2337,7 @@ def patch_single_slide_pptx(
   asset_dir.mkdir(parents=True, exist_ok=True)
 
   sdata = slides_data[slide_num - 1]
-  seed_val = derive_deterministic_seed(blueprint, req_card, cli_seed=effect_seed)
+  seed_val, seed_source = resolve_effect_seed(blueprint, req_card, cli_seed=effect_seed)
   rng = random.Random(seed_val + (slide_num - 1) * 97)
   effs = resolve_slide_effects(slide_num - 1, len(slides_data), sdata, blueprint, req_card, is_wps=is_wps, rng=rng)
   editable_titles = bool(sdata.get("editable_titles") or (req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
@@ -2020,7 +2354,7 @@ def patch_single_slide_pptx(
       spotlight_standalone=(spot_count == 1),
   )
   prs.save(str(out_pptx))
-  return {"patched_slide": slide_num, "output": str(out_pptx), "effects": sorted(effs)}
+  return {"patched_slide": slide_num, "output": str(out_pptx), "effect_seed": seed_val, "seed_source": seed_source, "effects": sorted(effs)}
 
 
 def build_standalone_html(blueprint: dict[str, Any], template: dict[str, Any], out_html: Path) -> str:
