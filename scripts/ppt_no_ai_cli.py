@@ -767,13 +767,20 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
       _append_err("wikimedia", e)
 
   status = "ok" if items else (errors[0]["type"] if errors else "no_results")
+  net_blocked = bool(errors and not items)
   res = {
       "status": status,
       "query": args.query,
       "media_dir": str(media_dir),
       "count": len(items),
       "errors": errors,
-      "hint": "Network/SSL failure hitting external API; check proxy/DNS or proceed with pure-typography layout." if errors and not items else "",
+      "next_action": "agent_web_search_or_offline_typography" if net_blocked else ("none" if items else "broaden_query_or_agent_search"),
+      "hint": (
+          "中国大陆网络直连 Openverse/Wikimedia 超时或受限：请勿重试脚本！请立即改用模型自带联网搜索/浏览器从国内可直连站点自找高清无水印横图（避开地图/国徽红线）"
+          "保存至 .ppt-no-ai/media/ 并写入 media.json（local_path + attribution），或直接跳过配图以纯排版+程序化底纹运行 auto-build。"
+          if net_blocked
+          else ""
+      ),
       "items": items,
   }
   write_json(res, out_json)

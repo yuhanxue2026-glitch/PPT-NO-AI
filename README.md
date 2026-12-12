@@ -59,12 +59,13 @@ git clone https://github.com/<your-username>/ppt-no-ai.git "$env:USERPROFILE\.ge
 - **豆包工作版 / 豆包工作台**：将本目录打包为 `.zip`，进入 **我的技能 → 新建 → 上传技能** 拖入上传（云端沙箱自动运行 `--no-com` 模式）
 - **Claude Code / Codex / Gemini CLI**：分别克隆至 `~/.claude/skills/ppt-no-ai`、`~/.agents/skills/ppt-no-ai`、`~/.gemini/skills/ppt-no-ai`
 
-### 可选环境变量（解锁额外高审美可商用摄影图源）
+### 可选环境变量与大陆网络自主找图兜底
 默认已内置免 Key 的 **Openverse + Wikimedia Commons**；如需同时检索 Pexels 或 Unsplash，可设置：
 ```bash
 export PEXELS_API_KEY="your_pexels_key"
 export UNSPLASH_ACCESS_KEY="your_unsplash_key"
 ```
+- **中国大陆网络受限兜底**：若 `fetch-media` 访问境外图库超时或 SSL 受阻，Agent 会立即停止重试脚本——若模型自带联网搜索/浏览器工具，将直接自主在互联网搜索国内可直连的高清无水印横图落盘至 `.ppt-no-ai/media/` 并生成 `media.json`（自动降采样并合规保留署名）；若完全离线则自动退化为纯排版与程序化艺术底纹出稿。
 
 ---
 

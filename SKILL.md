@@ -19,6 +19,7 @@ metadata:
 3. **Windows 优先 `uv run`，且命令必须单行无 `\` 折行**：Windows 裸 `python` 常指向空的 WindowsApps Store 占位存根；Windows 下固定用 `uv run --with python-pptx --with pillow python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" ...`（云端纯 Python 沙箱可用 `python`）。若受限沙箱 ACL 阻挡中文路径或无 PowerPoint COM，追加 `--no-com --workdir <ASCII路径>`。
 4. **熔断区分「同类报错」与「正常修订」**：同一报错重试最多 **2 次**（超 2 次立刻停手汇报原文）；因审图或用户反馈主动改写蓝图重新编译**不计入**熔断。
 5. **不静默截断，先视觉巡检再交付**：短标题/印章超字数时 `auto-build` 会精准报错而非静默裁剪；`qa_passed: true` 后若生成了 `rendered_dir` PNG，**先抽看封面/关键页确认无空图框与视觉瑕疵**，再把 `.pptx` 交给用户。除非明确要求，不额外生成 HTML/PDF/讲稿/视频。
+6. **中国大陆网络受限时的自主找图规则（防死循环）**：需要实拍图时最多调用 1 次 `fetch-media`；若返回 `ssl_error` / `timeout` / `network_error` 或空列表，**严禁重复重试 `fetch-media`**。若当前模型自带联网搜索或浏览器能力，**立即改由模型自己从互联网搜索大陆可直连的高清横屏图片**（优先官方机构/高校公开图、Bing/Pixabay/无版权图源；严禁抓取带平台水印图片及无审图号的地图、国徽国旗），下载至 `.ppt-no-ai/media/` 并在 `.ppt-no-ai/media.json` 记录 `local_path` 与简短 `attribution`（或填入蓝图 `image_path`），`auto-build --media .ppt-no-ai/media.json` 会自动压缩尺寸防臃肿；若环境完全断网，直接免图走纯色版式+程序化底纹出稿。
 
 ---
 
@@ -59,6 +60,6 @@ metadata:
 - 排查环境：`uv run --with python-pptx --with pillow python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" doctor --network`
 - 免读源码查成稿结构：`uv run --with python-pptx --with pillow python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" debug --pptx presentation.pptx`
 - 单页热更新：`uv run --with python-pptx --with pillow python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" patch-slide --pptx presentation.pptx --blueprint slides_blueprint.json --slide 5 --output presentation.pptx`
-- 抓可商用图（自动降采样防百兆体积）：`uv run --with python-pptx --with pillow python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" fetch-media --query "university library" --limit 4 --output .ppt-no-ai/media.json`
+- 抓可商用图（失败则改由模型自带联网搜图或免图出稿）：`uv run --with python-pptx --with pillow python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" fetch-media --query "university library" --limit 4 --output .ppt-no-ai/media.json`
 - 只读校验蓝图：`uv run --with python-pptx --with pillow python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" validate-blueprint --blueprint slides_blueprint.json --output .ppt-no-ai/validate.json`
 - 额外导出 HTML/讲稿/PDF/视频：`uv run --with python-pptx --with pillow --with imageio-ffmpeg python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" export-deliverables --pptx presentation.pptx --blueprint slides_blueprint.json --formats html,script,pdf --output .ppt-no-ai/export.json`
