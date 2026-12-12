@@ -1,0 +1,22 @@
+name: ppt-no-ai
+version: 2.3.0
+description: 一句话生成去 AI 模板味的高定可编辑 .pptx 演示文稿（统一 10 题一次性问卷 + 70 套高定色板 + 60 项五段式自动抽签特效 · 防空转适配 dsh / WorkBuddy / 豆包工作版）
+author: PPT-No-AI Contributors
+license: Apache-2.0
+tags:
+  - ppt
+  - pptx
+  - slides
+  - presentation
+  - university
+  - academic
+  - office
+  - wps
+  - anti-spin
+entrypoint: SKILL.md
+runtime:
+  python: ">=3.10"
+  packages:
+    - python-pptx
+    - pillow
+  auto_bootstrap: true

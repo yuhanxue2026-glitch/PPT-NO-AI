@@ -19,10 +19,9 @@
 4. **可商用自动配图 + 中国语境合规红线**
    - 默认免 Key 调用 **Openverse / Wikimedia Commons（CC0 / Public Domain / CC-BY）**，配置环境变量后自动激活 **Pexels / Unsplash**；内置 1 req/s 跨进程限流与自动生成末页 `Image Credits` 署名栏。
    - 自动拦截涉及国界/省界的地图自动配图，保护政务/思政图像的庄重规范。
-5. **专门优化国产大模型同质化编译（MiniMax / 豆包 / DeepSeek / Kimi）**
-   - **声明式 12 版式槽位填词 + Python 确定性坐标编译器**：彻底消灭模型手算坐标造成的重叠/超框。
-   - **`validate-blueprint --auto-fix`**：JSON 容错自愈 + 全半角加权字数拦截 + `--auto-fix` 自动边界微缩。
-   - **纯文本 API 友好**：Python 端自动完成高清分辨率、长宽比与清晰度方差过滤。
+5. **防空转专项适配（dsh / WorkBuddy / 豆包工作版 / DeepSeek / MiniMax / Kimi）**
+   - **Stage 1 零工具直出 10 题**：问卷内置于 `SKILL.md`，首轮 0 工具调用、出完即停，彻底消除 dsh / WorkBuddy / 豆包工作版首轮读文件空转。
+   - **脚本自引导 + 版式/字数自愈 + 硬熔断**：`ppt_no_ai_cli.py` 支持直接 `python` 执行（自动探测 `uv` 或沙箱 `pip` 补装 `python-pptx`/`pillow`），自动修复别名版式与轻度超字数（原文自动保留进 `notes`），35 秒 COM 超时自动降级纯 Python 质检，单行命令 0 PowerShell 换行报错。
 6. **6 维实机质检闭环 & WPS 兼容降级**
    - Windows + Office 环境调用本机 PowerPoint COM 实测 `BoundWidth / BoundHeight` 防超框、全量 25+ 类提示词穿帮扫描、自动写入 `!!Morph` 与顺序演进动画；选择 WPS 放映自动降级为稳态平滑动画。
 
@@ -53,10 +52,11 @@ git clone https://github.com/<your-username>/ppt-no-ai.git ~/.gemini/config/skil
 git clone https://github.com/<your-username>/ppt-no-ai.git "$env:USERPROFILE\.gemini\config\skills\ppt-no-ai"
 ```
 
-### 方式二：Claude Code / Codex / Gemini CLI 全局安装
-- **Claude Code**：`git clone <repo-url> ~/.claude/skills/ppt-no-ai`
-- **Codex**：`git clone <repo-url> ~/.agents/skills/ppt-no-ai`
-- **Gemini CLI**：`git clone <repo-url> ~/.gemini/skills/ppt-no-ai`
+### 方式二：dsh (DeepSeek Harness) / WorkBuddy / 豆包工作版 / Claude Code / Codex 安装
+- **dsh (DeepSeek Harness)**：`git clone <repo-url> ~/.dsh/skills/ppt-no-ai`（已内置 `manifest.yaml` + `SKILL.md`）
+- **腾讯 WorkBuddy**：`git clone <repo-url> ~/.workbuddy/skills/ppt-no-ai`（或在客户端 **技能 → 上传技能** 拖入打包 `.zip`）
+- **豆包工作版 / 豆包工作台**：将本目录打包为 `.zip`，进入 **我的技能 → 新建 → 上传技能** 拖入上传（云端沙箱自动运行 `--no-com` 模式）
+- **Claude Code / Codex / Gemini CLI**：分别克隆至 `~/.claude/skills/ppt-no-ai`、`~/.agents/skills/ppt-no-ai`、`~/.gemini/skills/ppt-no-ai`
 
 ### 可选环境变量（解锁额外高审美可商用摄影图源）
 默认已内置免 Key 的 **Openverse + Wikimedia Commons**；如需同时检索 Pexels 或 Unsplash，可设置：
@@ -71,7 +71,8 @@ export UNSPLASH_ACCESS_KEY="your_unsplash_key"
 
 ```text
 ppt-no-ai/
-├── SKILL.md                            # 主控 Skill 指令（<75 行，超省 Token 两段式极速流水线）
+├── SKILL.md                            # 主控 Skill 指令（防空转：Stage 1 零工具直出 10 题 + 熔断护栏）
+├── manifest.yaml                       # dsh / 多平台技能清单描述文件
 ├── README.md                           # 仓库双语文档与安装指南
 ├── LICENSE                             # Apache-2.0
 ├── scripts/

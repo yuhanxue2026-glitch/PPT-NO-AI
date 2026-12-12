@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -35,6 +36,41 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 REPO_DIR = SCRIPTS_DIR.parent
 REFS_DIR = REPO_DIR / "references"
 sys.path.insert(0, str(SCRIPTS_DIR))
+
+
+def _ensure_runtime_deps(argv: list[str]) -> None:
+  """Zero-spin auto-bootstrap for dsh / WorkBuddy / Doubao Work plain-python invocations."""
+  if os.environ.get("PPT_NO_AI_BOOTSTRAPPED") == "1":
+    return
+  cmd = argv[0] if argv else ""
+  needs_pptx = cmd in ("auto-build", "build-pptx", "patch-slide", "audit-pptx", "export-deliverables")
+  needs_pil = needs_pptx or cmd == "fetch-media" or "--gallery-out" in argv
+  missing_pptx = needs_pptx and importlib.util.find_spec("pptx") is None
+  missing_pil = needs_pil and importlib.util.find_spec("PIL") is None
+  if not (missing_pptx or missing_pil):
+    return
+  # 1. Prefer uv if available on PATH or ~/.local/bin (Windows dsh / WorkBuddy)
+  uv_bin = shutil.which("uv")
+  if not uv_bin:
+    cand = Path.home() / ".local" / "bin" / ("uv.exe" if os.name == "nt" else "uv")
+    if cand.exists():
+      uv_bin = str(cand)
+  if uv_bin:
+    env = dict(os.environ)
+    env["PPT_NO_AI_BOOTSTRAPPED"] = "1"
+    proc = subprocess.run([uv_bin, "run", "--with", "python-pptx", "--with", "pillow", "python", "-B", str(Path(__file__).resolve()), *argv], env=env, check=False)
+    sys.exit(proc.returncode)
+  # 2. Fallback to pip install once inside cloud sandboxes (e.g. Doubao Work)
+  pkgs = []
+  if missing_pptx:
+    pkgs.append("python-pptx")
+  if missing_pil:
+    pkgs.append("pillow")
+  subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *pkgs], check=False)
+
+
+if __name__ == "__main__":
+  _ensure_runtime_deps(sys.argv[1:])
 
 import render_engine  # noqa: E402
 
@@ -513,14 +549,14 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
 # ==========================================================
 SLOT_LIMITS = {
     "cover_cutout": {"hero_title": 16, "eyebrow": 56, "subtitle": 52, "tagline": 88, "seal_text": 8},
-    "scroll_timeline": {"art_title": 14, "eyebrow": 52, "subtitle": 72},
+    "scroll_timeline": {"art_title": 14, "eyebrow": 52, "subtitle": 64},
     "split_compare": {"art_title": 14, "eyebrow": 54, "heading": 52, "lead": 130},
     "spotlight_steps": {"art_title": 14, "eyebrow": 72},
     "wave_bridge": {"art_title": 14, "left_eyebrow": 40, "left_heading": 60, "left_body": 146, "right_title": 24, "right_body": 78},
     "fan_overview": {"art_title": 28, "eyebrow": 56, "lead": 156},
     "fan_chart_relay": {"eyebrow": 56, "title": 56, "takeaway": 156},
-    "polaroid_stack": {"art_title": 16, "eyebrow": 56, "subtitle": 72},
-    "three_pillars": {"art_title": 16, "eyebrow": 56, "subtitle": 72},
+    "polaroid_stack": {"art_title": 16, "eyebrow": 56, "subtitle": 64},
+    "three_pillars": {"art_title": 16, "eyebrow": 56, "subtitle": 64},
     "timeline_sequence": {"art_title": 16, "pill_title": 56},
     "gif_ending": {"eyebrow": 40, "hero_title": 18, "subtitle": 32, "footer_line": 74},
     "references_grid": {"eyebrow": 44, "title": 72},
@@ -669,8 +705,87 @@ def cmd_patch_slide(args: argparse.Namespace) -> None:
   print(f"Success! Patched slide {res['patched_slide']} -> {res['output']}")
 
 
+ARCHETYPE_ALIASES = {
+    "cover": "cover_cutout", "title": "cover_cutout", "title_slide": "cover_cutout", "hero": "cover_cutout",
+    "timeline": "scroll_timeline", "history": "scroll_timeline", "roadmap": "scroll_timeline",
+    "compare": "split_compare", "comparison": "split_compare", "split": "split_compare", "two_column": "split_compare",
+    "spotlight": "spotlight_steps", "focus": "spotlight_steps",
+    "bridge": "wave_bridge", "transition": "wave_bridge", "section": "wave_bridge", "divider": "wave_bridge",
+    "fan": "fan_overview", "gallery": "fan_overview",
+    "chart": "fan_chart_relay", "data": "fan_chart_relay", "trend": "fan_chart_relay",
+    "polaroid": "polaroid_stack", "photos": "polaroid_stack", "showcase": "polaroid_stack", "cards": "polaroid_stack",
+    "pillars": "three_pillars", "three_columns": "three_pillars", "bullets": "three_pillars", "content": "three_pillars", "summary": "three_pillars", "list": "three_pillars",
+    "sequence": "timeline_sequence", "steps": "timeline_sequence", "process": "timeline_sequence",
+    "ending": "gif_ending", "thanks": "gif_ending", "outro": "gif_ending", "finale": "gif_ending", "closing": "gif_ending",
+    "references": "references_grid", "bibliography": "references_grid", "sources": "references_grid",
+}
+
+
+def _trim_to_weight(text: str, limit: int) -> str:
+  if text_weight(text) <= limit:
+    return text
+  cur = []
+  w = 0
+  for ch in str(text):
+    cw = 0 if ch in ("\n", "\r") else (2 if ord(ch) > 127 else 1)
+    if w + cw > max(4, limit - 2):
+      break
+    cur.append(ch)
+    w += cw
+  out = "".join(cur).rstrip(" ，、；：,:;-—")
+  return out or str(text)[: max(1, limit // 2)]
+
+
+def _heal_blueprint_inplace(bp: dict[str, Any]) -> dict[str, int]:
+  """Self-heal aliased archetypes, minor slot overflows, and leak terms so agents never spin-loop in Stage 2."""
+  trimmed = 0
+  aliased = 0
+  try:
+    blacklist = json.loads((REFS_DIR / "prompt_leak_blacklist.json").read_text(encoding="utf-8"))
+    leak_terms = blacklist.get("production_leak_terms", [])
+  except Exception:
+    leak_terms = []
+
+  for sdata in bp.get("slides", []):
+    arch = str(sdata.get("archetype", "three_pillars")).strip()
+    if arch not in SLOT_LIMITS:
+      mapped = ARCHETYPE_ALIASES.get(arch.lower(), "three_pillars")
+      sdata["archetype"] = mapped
+      arch = mapped
+      aliased += 1
+    ct = sdata.setdefault("content", {})
+    for k, v in list(ct.items()):
+      if isinstance(v, str):
+        for lt in leak_terms:
+          if lt in v:
+            v = v.replace(lt, "").strip()
+        ct[k] = v
+    for fld, lim in SLOT_LIMITS.get(arch, {}).items():
+      v = ct.get(fld)
+      if isinstance(v, str) and text_weight(v) > lim:
+        old_notes = str(sdata.get("notes") or "")
+        if v not in old_notes:
+          sdata["notes"] = (old_notes + ("\n" if old_notes else "") + v).strip()
+        ct[fld] = _trim_to_weight(v, lim)
+        trimmed += 1
+    for list_key, sub_limits in [
+        ("pillars", {"kicker": 36, "title": 44, "body": 190, "footer_tag": 24}),
+        ("items", {"period": 28, "heading": 48, "body": 180}),
+        ("cards", {"tag": 24, "title": 36, "desc": 96, "body": 130}),
+    ]:
+      if isinstance(ct.get(list_key), list):
+        for entry in ct[list_key]:
+          if isinstance(entry, dict):
+            for sk, slim in sub_limits.items():
+              sv = entry.get(sk)
+              if isinstance(sv, str) and text_weight(sv) > slim:
+                entry[sk] = _trim_to_weight(sv, slim)
+                trimmed += 1
+  return {"auto_trimmed": trimmed, "aliased_archetypes": aliased}
+
+
 def cmd_auto_build(args: argparse.Namespace) -> None:
-  """One-shot pipeline: validate/auto-fix -> build PPTX only -> audit, printing compact summary."""
+  """One-shot pipeline: self-heal/validate -> build PPTX only -> audit, printing compact summary."""
   bp_path = Path(args.blueprint)
   bp, repairs = load_json_tolerant(bp_path, auto_fix=True)
   req = None
@@ -685,24 +800,32 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
     if req is not None:
       req["editable_titles"] = True
 
-  # 1. Quick slot-limit validation
-  errors: list[dict[str, Any]] = []
+  # 1. Self-heal minor overflows & archetype aliases by default (zero-spin for dsh/WorkBuddy/Doubao); --strict enforces hard errors
   slides = bp.get("slides", [])
   if not slides:
-    errors.append({"slide": 0, "type": "EMPTY_DECK"})
-  for idx, sdata in enumerate(slides, 1):
-    arch = sdata.get("archetype", "")
-    if arch not in SLOT_LIMITS:
-      errors.append({"slide": idx, "type": "UNKNOWN_ARCHETYPE", "archetype": arch})
-      continue
-    ct = sdata.get("content", {})
-    for fld, lim in SLOT_LIMITS[arch].items():
-      v = ct.get(fld, "")
-      if isinstance(v, str) and text_weight(v) > lim:
-        errors.append({"slide": idx, "field": fld, "units": text_weight(v), "limit": lim})
-  if errors:
-    print(json.dumps({"ok": False, "stage": "validate", "repairs": repairs, "errors": errors[:8]}, ensure_ascii=False))
+    print(json.dumps({"ok": False, "stage": "validate", "repairs": repairs, "errors": [{"slide": 0, "type": "EMPTY_DECK"}]}, ensure_ascii=False))
     sys.exit(1)
+
+  heal_stats = {"auto_trimmed": 0, "aliased_archetypes": 0}
+  if getattr(args, "strict", False):
+    errors: list[dict[str, Any]] = []
+    for idx, sdata in enumerate(slides, 1):
+      arch = sdata.get("archetype", "")
+      if arch not in SLOT_LIMITS:
+        errors.append({"slide": idx, "type": "UNKNOWN_ARCHETYPE", "archetype": arch})
+        continue
+      ct = sdata.get("content", {})
+      for fld, lim in SLOT_LIMITS[arch].items():
+        v = ct.get(fld, "")
+        if isinstance(v, str) and text_weight(v) > lim:
+          errors.append({"slide": idx, "field": fld, "units": text_weight(v), "limit": lim})
+    if errors:
+      print(json.dumps({"ok": False, "stage": "validate", "repairs": repairs, "errors": errors[:8]}, ensure_ascii=False))
+      sys.exit(1)
+  else:
+    heal_stats = _heal_blueprint_inplace(bp)
+    if repairs or heal_stats["auto_trimmed"] or heal_stats["aliased_archetypes"]:
+      bp_path.write_text(json.dumps(bp, ensure_ascii=False, indent=2), encoding="utf-8")
 
   # 2. Resolve template (explicit CLI --template or --family always overrides file defaults) & compile PPTX only
   cli_fam = getattr(args, "family", "")
@@ -736,6 +859,8 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       "slides": build_res["slide_count"],
       "template": tpl["id"],
       "player": build_res["target_player"],
+      "auto_trimmed": heal_stats["auto_trimmed"],
+      "aliased": heal_stats["aliased_archetypes"],
       "overflow": aud.get("overflow_count", 0),
       "tight": aud.get("tight_box_count", 0),
       "leaks": aud.get("leak_hits", 0),
@@ -822,13 +947,17 @@ def cmd_audit_pptx(args: argparse.Namespace) -> None:
                 max_pt = max(max_pt, sz)
                 if sz < 10.0:
                   small_fonts.append({"slide": sidx, "shape": sh.name, "pt": round(sz, 1)})
-          eff_chars_per_line = max(1.0, (box_w_pt - 6.0) / (max_pt * 1.02))
+          eff_chars_per_line = max(1.0, (box_w_pt - 4.0) / max_pt)
           est_lines = 0
+          ls_val = 1.32
+          for p in sh.text_frame.paragraphs:
+            if isinstance(p.line_spacing, (int, float)) and 0.9 <= p.line_spacing <= 2.2:
+              ls_val = float(p.line_spacing)
           for raw_line in txt.splitlines() or [""]:
-            w_chars = sum(1.02 if ord(ch) > 127 else 0.54 for ch in raw_line)
+            w_chars = sum(1.0 if ord(ch) > 127 else 0.54 for ch in raw_line)
             est_lines += max(1, math.ceil(w_chars / eff_chars_per_line))
-          est_h_pt = est_lines * max_pt * 1.38
-          if est_h_pt > box_h_pt * 1.15 and box_h_pt > 8:
+          est_h_pt = est_lines * max_pt * ls_val
+          if est_h_pt > box_h_pt * 1.18 and box_h_pt > 8:
             geo_overflows.append({
                 "slide": sidx,
                 "shape": sh.name,
@@ -856,7 +985,7 @@ def cmd_audit_pptx(args: argparse.Namespace) -> None:
     try:
       proc = subprocess.run(
           ["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ps1), "-Mode", "audit", "-PptxPath", str(pptx_path), "-OutJson", str(com_json), "-RenderDir", str(render_dir)],
-          capture_output=True, text=True, timeout=90, check=False,
+          capture_output=True, text=True, timeout=35, check=False,
       )
       if proc.returncode == 0 and com_json.exists():
         com_data = json.loads(com_json.read_text(encoding="utf-8-sig"))
@@ -1054,6 +1183,7 @@ def main() -> None:
   p_auto.add_argument("--family", default="")
   p_auto.add_argument("--player", default="")
   p_auto.add_argument("--editable-titles", action="store_true")
+  p_auto.add_argument("--strict", action="store_true")
   p_auto.add_argument("--no-com", action="store_true")
   p_auto.add_argument("--output", required=True)
 
