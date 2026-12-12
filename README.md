@@ -13,9 +13,9 @@
 2. **8 大语境×场合语域 + 强制【定稿关卡】**
    - 覆盖 **中国党建/思政规范语体、学术课题组会、开题/毕业答辩、通识课程汇报、大创/挑战杯路演、商科金字塔咨询、欧美 English Seminar、日本东亚学会** 8 套语域。
    - 同步输出「上屏精炼短句」+「按 200 字/分钟配速的备注逐字稿」+「小组分工计时」+「老师评分标准（Rubric）逐项核对」。
-3. **40 套参数化去 AI 味模板（8 大学科族 × 5 变体）+ 42 个 YouTube/设计界炫技特效库**
-   - 告别千篇一律的黑红蓝双栏框！全部采用 **OFL / Apache 免费可商用字体**（思源宋体、思源黑体、霞鹜文楷、得意黑、志莽行书等），艺术字标题自动转 2× 透明 PNG，换到任意教室电脑均 **0 跑版**。
-   - 收录来自 **Luis Urrutia / One Skill PPT / PowerPoint School / XelPlus / B站高阶设计** 等精选实证的 **42 个高阶炫技特效**（覆盖 `!!Morph` 跨形追踪、3D 模型环绕、等轴测爆炸视图、羽化聚光灯、放大镜、主体压字穿插、Apple 毛玻璃、流体弥散渐变、胶片噪点颗粒、宽银幕遮幅、HUD 雷达扫线、60fps 流光 GIF 尾页等 7 大体系），并内置 `editorial-east` / `cyber-tech` / `cinematic` / `interactive-lab` / `wps-safe` 一键预设与全兼容 WPS 降级策略。
+3. **40 套参数化去 AI 味模板（8 大学科族 × 5 变体）+ 60 个五段式智能抽签特效库（54 原生特效 + 6 轻量动效 GIF · 0 RGB 故障）**
+   - 告别千篇一律的黑红蓝双栏框！全部采用 **OFL / Apache 免费可商用字体**（思源宋体、思源黑体、霞鹜文楷、得意黑、志莽行书等），锁定 `<a:ea>` 中文字体，换到任意教室电脑均 **0 跑版、0 乱码**。
+   - **AI 零思考成本自动抽签**：按「开场 → 铺垫 → 展开 → 高潮 → 结尾」5 个叙事阶段，每个阶段内置 **12 项高审美特效（共 60 项）**，严格区分 **原生 PPT/矢量遮罩/Morph 特效（54 项，如多层曲面剪纸层叠、中式窗格套框、原生渐变蒙版柔化、字母 O 聚光灯扫束、缩放揭示等）** 与 **纯程序化轻量化 GIF 动效（6 项，如流动云雾微动、60 射线发射进度条、曲面轮播胶片、旋转黑胶唱片、电影级滚动致谢字幕、60fps 流光尾页）**——零版权素材依赖、零 RGB 错位、自动兼容 Office 与 WPS。
 4. **可商用自动配图 + 中国语境合规红线**
    - 默认免 Key 调用 **Openverse / Wikimedia Commons（CC0 / Public Domain / CC-BY）**，配置环境变量后自动激活 **Pexels / Unsplash**；内置 1 req/s 跨进程限流与自动生成末页 `Image Credits` 署名栏。
    - 自动拦截涉及国界/省界的地图自动配图，保护政务/思政图像的庄重规范。
@@ -76,19 +76,19 @@ export UNSPLASH_ACCESS_KEY="your_unsplash_key"
 
 ```text
 ppt-no-ai/
-├── SKILL.md                            # 主控 Skill 指令（<260 行，严格 5 门禁状态机）
+├── SKILL.md                            # 主控 Skill 指令（<75 行，超省 Token 两段式极速流水线）
 ├── README.md                           # 仓库双语文档与安装指南
 ├── LICENSE                             # Apache-2.0
 ├── scripts/
 │   ├── ppt_no_ai_cli.py                # 确定性排版编译、自愈校验、特效检索与 6 维质检主 CLI
-│   ├── render_engine.py                # 12 版式编译引擎、40 模板/42 特效画廊与 HTML 导出器
+│   ├── render_engine.py                # 12 版式编译引擎、40 模板/60 特效画廊（原生+GIF）与 HTML 导出器
 │   └── win_ppt_com.ps1                 # Windows PowerPoint COM 实测边界、导图与 60fps 视频引擎
 ├── references/
 │   ├── question_banks.md               # 8 / 15 / 28 题分轮选择题库与一键默认规则
 │   ├── register_profiles.md            # 8 大语境写作规范与 ❌反例 / ✅正例黄金样本
 │   ├── templates_40.json               # 40 套参数化主题色板、OFL 字体与转场配对库
-│   ├── effects_50.json                 # 50 个 5 阶段带护栏随机特效（零 RGB 错位 · 含 16 项绘画艺术）
-│   ├── effects_50.md                   # 50 个五段式智能抽签特效手册
+│   ├── effects_60.json                 # 60 个 5 阶段带护栏随机特效（54 原生 + 6 GIF · 零 RGB 错位）
+│   ├── effects_60.md                   # 60 个五段式智能抽签特效手册（原生 vs GIF 双轨标注）
 │   ├── archetypes_12.md                # 12 种黄金版式 JSON Schema 与字数槽位上限
 │   └── prompt_leak_blacklist.json      # 制作提示词穿帮拦截库与合规红线词典
 └── examples/

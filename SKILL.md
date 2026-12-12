@@ -5,7 +5,8 @@ description: >-
   presentations. Runs a concise 3-mode multiple-choice intake (8/15/28 questions
   with 1-click fast-track), then automatically compiles end-to-end into an editable
   16:9 .pptx in one shot using 8 cultural/academic registers, 40 OFL-font templates,
-  42 YouTube/web showstopper effects with WPS fallbacks, and 6-dimension auditing.
+  60 5-stage auto-drawn effects (54 native PPT/mask + 6 lightweight GIF loops, WPS-safe),
+  and 6-dimension auditing.
 metadata:
   license: Apache-2.0
   display_name: PPT — No AI
@@ -14,8 +15,8 @@ metadata:
 # PPT — No AI (`ppt-no-ai`)
 
 ## Token & Anti-Loop Guardrails (MUST FOLLOW)
-1. **NEVER `read_file` these large files** (saves ~45,000 tokens): `scripts/*.py`, `scripts/*.ps1`, `references/templates_40.json`, `references/effects_50.json`, `references/effects_50.md`.
-2. **Do NOT waste tokens picking animations/effects**: Python `auto-build` automatically draws 1–2 guarded effects from the **50-effect 5-stage pools** (Opening → Setup → Development → Climax → Ending, rich in fine-art & painting styles, 0 RGB glitch).
+1. **NEVER `read_file` these large files** (saves ~45,000 tokens): `scripts/*.py`, `scripts/*.ps1`, `references/templates_40.json`, `references/effects_60.json`, `references/effects_60.md`.
+2. **Do NOT waste tokens picking animations/effects**: Python `auto-build` automatically draws 1–2 guarded effects from the **60-effect 5-stage pools** (Opening → Setup → Development → Climax → Ending; 54 native PPT/mask effects + 6 pure procedural GIF loops, rich in fine-art & painting styles, 0 RGB glitch).
 3. **Stop cleanly when waiting for user answers**: After outputting multiple-choice questions, **STOP calling any tools immediately and end your turn** so the user can reply.
 4. **Only output `.pptx` by default**: Do NOT generate HTML, PDF, speaker script files, or videos unless explicitly requested.
 
@@ -50,7 +51,7 @@ metadata:
 # 局部单页热更新
 uv run --with python-pptx --with pillow python <SKILL_DIR>/scripts/ppt_no_ai_cli.py patch-slide \
   --pptx workspace/presentation.pptx --blueprint workspace/slides_blueprint.json --slide 5 --output workspace/presentation.pptx
-# 省流查看 40 模板 / 42 特效 / 联网抓可商用图 / 额外导出 HTML/PDF/视频
+# 省流查看 40 模板 / 60 特效(支持 --delivery gif|native) / 联网抓可商用图 / 额外导出 HTML/PDF/视频
 uv run python <SKILL_DIR>/scripts/ppt_no_ai_cli.py list-templates --discipline civic --compact --output workspace/tpls.json
 uv run python <SKILL_DIR>/scripts/ppt_no_ai_cli.py list-effects --compact --output workspace/effs.json
 uv run --with pillow python <SKILL_DIR>/scripts/ppt_no_ai_cli.py fetch-media --query "modern bridge china" --limit 5 --output workspace/media.json
@@ -62,6 +63,6 @@ uv run --with python-pptx --with pillow --with imageio-ffmpeg python <SKILL_DIR>
 - `fetch-media` 通过 `time.monotonic()` + 文件锁强制 `≥ 1.0s/次` 节流；遇 HTTP 429 抛 `RateLimitError` 并指数退避重试 3 次。
 
 ## Common Mistakes
-1. **读完大文件导致吃 Token**：严禁读取 `scripts/*.py` 与全量 `templates_40.json` / `effects_42.json`。
+1. **读完大文件导致吃 Token**：严禁读取 `scripts/*.py` 与全量 `templates_40.json` / `effects_60.json`。
 2. **出完选择题后继续空转调工具**：每轮提问后必须立刻结束回合等用户回复。
 3. **答完选择题还停下来审文稿或额外导出 HTML/讲稿文件**：答完选择题直接 `auto-build` 只出 `.pptx`。

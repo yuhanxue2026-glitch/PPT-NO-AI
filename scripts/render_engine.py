@@ -29,36 +29,36 @@ STAGE_EFFECT_POOLS: dict[str, list[str]] = {
         "01-curtain-doors-split", "02-cinematic-letterbox", "03-brush-calligraphy-mask",
         "04-xuan-paper-fiber", "05-ink-wash-vignette", "06-fluid-mesh-gradient",
         "07-gold-foil-filigree", "08-impressionist-bokeh", "09-celadon-mountain-ridge",
-        "10-museum-mat-frame",
+        "10-museum-mat-frame", "51-layered-wave-papercut", "52-floating-cloud-mist-gif",
     ],
     "setup": [
         "11-infinite-canvas-pan", "12-progress-ribbon-sync", "13-film-noir-grain",
         "14-watercolor-wash", "15-gongbi-ruled-border", "16-scroll-marquee-reel",
         "17-torn-paper-collage", "18-bento-grid-mosaic", "19-accordion-expand-panel",
-        "20-oil-canvas-weave",
+        "20-oil-canvas-weave", "53-chinese-lattice-window", "54-gradient-fade-veil",
     ],
     "development": [
         "21-frosted-glassmorphism", "22-origami-panel-fold", "23-polaroid-scatter-deal",
         "24-woodblock-print-frame", "25-cinnabar-seal-accent", "26-multi-layer-parallax",
         "27-duotone-palette-shift", "28-text-subject-interweave", "29-color-crop-magnifier",
-        "30-phone-screen-scroll",
+        "30-phone-screen-scroll", "55-sunburst-progress-gif", "56-curved-filmstrip-gif",
     ],
     "climax": [
         "31-dark-light-toggle", "32-fan-card-relay", "33-moving-spotlight-veil",
         "34-camera-shutter-iris", "35-trigger-stage-deduction", "36-dunhuang-mineral-halo",
         "37-chiaroscuro-spotlight", "38-bang-morph-pair", "39-zoom-into-detail",
-        "40-3d-flip-card",
+        "40-3d-flip-card", "57-letter-o-spotlight-beam", "58-rotating-vinyl-disc-gif",
     ],
     "ending": [
         "41-gif-luminous-finale", "42-ink-calligraphy-seal", "43-morph-number-counter",
         "44-3d-model-turntable", "45-double-exposure-silhouette", "46-ink-splash-expand",
         "47-word-fragment-assemble", "48-video-in-text-knockout", "49-typewriter-char-reveal",
-        "50-hud-radar-scanline",
+        "50-hud-radar-scanline", "59-rolling-credits-gif", "60-scroll-zoom-reveal",
     ],
 }
 
 WPS_UNSAFE_IDS = {"19-accordion-expand-panel", "26-multi-layer-parallax", "29-color-crop-magnifier", "30-phone-screen-scroll", "38-bang-morph-pair", "40-3d-flip-card", "44-3d-model-turntable", "47-word-fragment-assemble"}
-PLAYFUL_IDS = {"08-impressionist-bokeh", "27-duotone-palette-shift", "47-word-fragment-assemble", "48-video-in-text-knockout", "50-hud-radar-scanline"}
+PLAYFUL_IDS = {"08-impressionist-bokeh", "27-duotone-palette-shift", "47-word-fragment-assemble", "48-video-in-text-knockout", "50-hud-radar-scanline", "58-rotating-vinyl-disc-gif"}
 
 
 def slide_narrative_stage(idx: int, total: int, arch: str) -> str:
@@ -84,7 +84,7 @@ def pick_stage_random_effects(
     is_wps: bool,
     rng: random.Random,
 ) -> set[str]:
-  """Auto-draw 1-2 guarded effects from the slide's 10-item stage pool (AI spends 0 tokens)."""
+  """Auto-draw 1-2 guarded effects from the slide's 12-item stage pool (AI spends 0 tokens)."""
   sdata = blueprint.get("slides", [])[idx]
   explicit = set(str(x) for x in (sdata.get("effects") or []))
   if explicit:
@@ -607,6 +607,394 @@ def render_gif_ending(content: dict[str, Any], out_path: Path, tpl: dict[str, An
   return str(out_path)
 
 
+def render_wave_papercut_png(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
+  """51-layered-wave-papercut: 3 organic curved paper-cut wave layers with soft drop shadows along right margin."""
+  if not PIL_OK:
+    return ""
+  w, h = 960, 540
+  canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  bg_c = hex_to_tuple(bg_hex)
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+
+  def _blend(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+    return (int(a[0] + (b[0] - a[0]) * t), int(a[1] + (b[1] - a[1]) * t), int(a[2] + (b[2] - a[2]) * t))
+
+  layers = [
+      (0.70, 52, 0.25, _blend(bg_c, acc, 0.22 if is_dark else 0.16), 195),
+      (0.79, 44, 1.35, _blend(bg_c, sec, 0.28 if is_dark else 0.20), 215),
+      (0.87, 36, 2.40, _blend(bg_c, acc, 0.42 if is_dark else 0.30), 235),
+  ]
+  for x_frac, amp, phase, col, al in layers:
+    pts: list[tuple[float, float]] = [(w + 4, -4)]
+    for k in range(37):
+      u = k / 36.0
+      yy = u * h
+      xx = w * x_frac + math.sin(u * math.pi * 2.15 + phase) * amp + math.cos(u * math.pi * 1.1 + phase * 0.5) * (amp * 0.42)
+      pts.append((xx, yy))
+    pts.append((w + 4, h + 4))
+    sh = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    sh_pts = [(px_v - 10, py_v + 4) for px_v, py_v in pts]
+    ImageDraw.Draw(sh).polygon(sh_pts, fill=(0, 0, 0, 72 if is_dark else 42))
+    sh = sh.filter(ImageFilter.GaussianBlur(radius=9))
+    canvas = Image.alpha_composite(canvas, sh)
+
+    ly = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(ly).polygon(pts, fill=col + (al,))
+    # Subtle highlight ridge on the curved paper edge
+    edge_pts = pts[1:-1]
+    ImageDraw.Draw(ly).line(edge_pts, fill=(255, 255, 255, 48 if is_dark else 95), width=2)
+    canvas = Image.alpha_composite(canvas, ly)
+
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_chinese_window_png(out_path: Path, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
+  """53-chinese-lattice-window: Delicate multi-layer octagonal & quatrefoil lattice frame watermark."""
+  if not PIL_OK:
+    return ""
+  w, h = 960, 540
+  canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  draw = ImageDraw.Draw(canvas)
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+  a_main = 62 if is_dark else 52
+  a_sub = 38 if is_dark else 32
+
+  # Subtle outer architectural lattice border
+  draw.rectangle((26, 44, w - 26, h - 44), outline=acc + (a_main,), width=2)
+  draw.rectangle((34, 52, w - 34, h - 52), outline=sec + (a_sub,), width=1)
+
+  # Four-corner Chinese Hui-wen (key-fret) brackets
+  for cx, cy, sx, sy in [(34, 52, 1, 1), (w - 34, 52, -1, 1), (34, h - 52, 1, -1), (w - 34, h - 52, -1, -1)]:
+    pts = [
+        (cx, cy + sy * 34),
+        (cx + sx * 12, cy + sy * 34),
+        (cx + sx * 12, cy + sy * 12),
+        (cx + sx * 34, cy + sy * 12),
+        (cx + sx * 34, cy),
+    ]
+    draw.line(pts, fill=acc + (a_main + 24,), width=2)
+
+  # Right-side octagonal moon-window lattice watermark
+  ocx, ocy, rad = w - 120, h // 2, 168
+  for r_mul, col, al, wd in [(1.0, acc, a_main, 2), (0.86, sec, a_sub, 1), (0.62, acc, a_sub, 1)]:
+    rr = rad * r_mul
+    oct_pts = [
+        (ocx + rr * math.cos(math.pi / 8 + k * math.pi / 4), ocy + rr * math.sin(math.pi / 8 + k * math.pi / 4))
+        for k in range(8)
+    ]
+    draw.polygon(oct_pts, outline=col + (al,), width=wd)
+  # Inner quatrefoil petals
+  for k in range(4):
+    ang = k * math.pi / 2
+    px_c = ocx + math.cos(ang) * 44
+    py_c = ocy + math.sin(ang) * 44
+    draw.ellipse((px_c - 42, py_c - 42, px_c + 42, py_c + 42), outline=sec + (a_sub,), width=1)
+
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_spotlight_beam_png(out_path: Path, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
+  """57-letter-o-spotlight-beam: Glowing circular aperture casting a soft feathered triangular light cone."""
+  if not PIL_OK:
+    return ""
+  w, h = 960, 540
+  canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+  warm = (250, 204, 21) if is_dark else sec
+
+  # Soft triangular light beam originating from top-right glowing O aperture
+  ox, oy = 804, 102
+  beam = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  bdraw = ImageDraw.Draw(beam)
+  cone_outer = [(ox - 12, oy - 16), (ox + 16, oy + 14), (490, 520), (220, 310)]
+  cone_inner = [(ox - 6, oy - 8), (ox + 8, oy + 6), (510, 470), (320, 320)]
+  bdraw.polygon(cone_outer, fill=warm + (42 if is_dark else 26,))
+  bdraw.polygon(cone_inner, fill=acc + (38 if is_dark else 22,))
+  beam = beam.filter(ImageFilter.GaussianBlur(radius=22))
+  canvas = Image.alpha_composite(canvas, beam)
+
+  # Crisp glowing "O" ring beacon at top-right origin
+  ring = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  rdraw = ImageDraw.Draw(ring)
+  rdraw.ellipse((ox - 34, oy - 34, ox + 34, oy + 34), fill=warm + (46 if is_dark else 30,))
+  ring = ring.filter(ImageFilter.GaussianBlur(radius=10))
+  canvas = Image.alpha_composite(canvas, ring)
+
+  cdraw = ImageDraw.Draw(canvas)
+  cdraw.ellipse((ox - 20, oy - 20, ox + 20, oy + 20), outline=warm + (215 if is_dark else 185,), width=4)
+  cdraw.ellipse((ox - 11, oy - 11, ox + 11, oy + 11), outline=(255, 252, 232, 180), width=2)
+
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  canvas.save(out_path, "PNG")
+  return str(out_path)
+
+
+def render_floating_mist_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
+  """52-floating-cloud-mist-gif: Lightweight 640x96 16-frame seamlessly drifting atmospheric mist GIF89a."""
+  if not PIL_OK:
+    return ""
+  w, h, n_frames = 640, 96, 16
+  bg_c = hex_to_tuple(bg_hex)
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+  puff_col = (242, 246, 244) if is_dark else acc
+  puff_sec = sec if is_dark else (255, 255, 255)
+
+  puffs = [
+      (40, 56, 118, 34, 1, puff_col, 34 if is_dark else 24),
+      (210, 66, 148, 38, 1, puff_sec, 28 if is_dark else 26),
+      (390, 58, 134, 34, 1, puff_col, 32 if is_dark else 22),
+      (540, 68, 128, 36, 1, puff_sec, 26 if is_dark else 24),
+      (120, 74, 108, 28, 2, puff_col, 24 if is_dark else 18),
+      (470, 72, 114, 30, 2, puff_sec, 22 if is_dark else 18),
+  ]
+
+  frames: list[Any] = []
+  for f in range(n_frames):
+    t = f / float(n_frames)
+    base = Image.new("RGBA", (w, h), bg_c + (255,))
+    mist = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mist)
+    for x0, y0, rx, ry, spd, col, al in puffs:
+      cx = (x0 + t * w * spd) % w
+      cy = y0 + math.sin(t * math.pi * 2 + x0 * 0.02) * 3.5
+      for wrap in (-w, 0, w):
+        md.ellipse((cx + wrap - rx, cy - ry, cx + wrap + rx, cy + ry), fill=col + (al,))
+    mist = mist.filter(ImageFilter.GaussianBlur(radius=10))
+    comp = Image.alpha_composite(base, mist).convert("RGB")
+    frames.append(comp.convert("P", palette=Image.Palette.ADAPTIVE, colors=64))
+
+  buf = io.BytesIO()
+  frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:], loop=0, duration=110, optimize=False)
+  fixed = _patch_gif89a_loop(buf.getvalue(), delay_cs=11)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_bytes(fixed)
+  return str(out_path)
+
+
+def render_sunburst_progress_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: str, is_dark: bool, label: str = "") -> str:
+  """55-sunburst-progress-gif: 180x180 16-frame 60-ray radial sweeping progress dial GIF89a."""
+  if not PIL_OK:
+    return ""
+  sz, n_frames = 180, 16
+  cx = cy = sz // 2
+  bg_c = hex_to_tuple(bg_hex)
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+  dim = (66, 76, 82) if is_dark else (206, 212, 214)
+  f_lbl = _load_pil_font(22, "Consolas")
+
+  frames: list[Any] = []
+  n_rays = 48
+  for f in range(n_frames):
+    t = f / float(n_frames)
+    head = int(t * n_rays)
+    img = Image.new("RGBA", (sz, sz), bg_c + (255,))
+    draw = ImageDraw.Draw(img)
+    for k in range(n_rays):
+      ang = -math.pi / 2 + (k / float(n_rays)) * math.pi * 2
+      dist = (k - head) % n_rays
+      if dist < 14:
+        fade = 1.0 - dist / 14.0
+        col = sec if dist < 4 else acc
+        al = int(115 + 140 * fade)
+        r_in, r_out, wd = 50, 78 + int(6 * fade), 3
+      else:
+        col, al, r_in, r_out, wd = dim, 120, 54, 74, 2
+      x1 = cx + math.cos(ang) * r_in
+      y1 = cy + math.sin(ang) * r_in
+      x2 = cx + math.cos(ang) * r_out
+      y2 = cy + math.sin(ang) * r_out
+      draw.line([(x1, y1), (x2, y2)], fill=col + (al,), width=wd)
+    draw.ellipse((cx - 42, cy - 42, cx + 42, cy + 42), outline=acc + (135,), width=2)
+    if label:
+      draw.text((cx, cy), label[:5], fill=(242, 246, 244, 235) if is_dark else acc + (245,), font=f_lbl, anchor="mm")
+    frames.append(img.convert("RGB").convert("P", palette=Image.Palette.ADAPTIVE, colors=64))
+
+  buf = io.BytesIO()
+  frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:], loop=0, duration=70, optimize=False)
+  fixed = _patch_gif89a_loop(buf.getvalue(), delay_cs=7)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_bytes(fixed)
+  return str(out_path)
+
+
+def render_curved_filmstrip_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
+  """56-curved-filmstrip-gif: 420x84 16-frame curved-mask scrolling filmstrip GIF89a (pure procedural geometry)."""
+  if not PIL_OK:
+    return ""
+  w, h, n_frames = 420, 84, 16
+  bg_c = hex_to_tuple(bg_hex)
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+  strip_bg = (22, 27, 31) if is_dark else (40, 46, 52)
+  cell_w, gap = 72, 12
+  period = cell_w + gap
+
+  # Precompute curved aperture mask (subtle barrel-arch cutout)
+  mask = Image.new("L", (w, h), 0)
+  md = ImageDraw.Draw(mask)
+  top_pts = [(x, 6 + int(8 * math.sin((x / float(w)) * math.pi))) for x in range(0, w + 1, 10)]
+  bot_pts = [(x, h - 6 - int(8 * math.sin((x / float(w)) * math.pi))) for x in range(w, -1, -10)]
+  md.polygon(top_pts + bot_pts, fill=255)
+
+  frames: list[Any] = []
+  for f in range(n_frames):
+    shift = (f / float(n_frames)) * period
+    bg_im = Image.new("RGBA", (w, h), bg_c + (255,))
+    strip = Image.new("RGBA", (w, h), strip_bg + (255,))
+    sd = ImageDraw.Draw(strip)
+    # Sprocket perforations
+    for px_i in range(-period, w + period, 21):
+      sx = int(px_i - shift * 0.5)
+      sd.rectangle((sx, 5, sx + 9, 10), fill=bg_c + (220,))
+      sd.rectangle((sx, h - 10, sx + 9, h - 5), fill=bg_c + (220,))
+    # Abstract architectural/data film frames
+    for idx_c in range(-1, w // period + 3):
+      fx = int(idx_c * period - shift)
+      c1 = acc if idx_c % 2 == 0 else sec
+      c2 = sec if idx_c % 2 == 0 else acc
+      sd.rectangle((fx, 16, fx + cell_w, h - 16), fill=(32, 38, 44, 255), outline=c1 + (165,), width=1)
+      # Procedural mini-horizon + geometric accent inside each frame
+      sd.polygon([(fx + 4, h - 18), (fx + 24, 34), (fx + 44, 48), (fx + 66, 28), (fx + cell_w - 4, h - 18)], fill=c1 + (92,))
+      sd.ellipse((fx + 10, 22, fx + 22, 34), fill=c2 + (175,))
+      sd.line([(fx + 8, h - 24), (fx + cell_w - 8, h - 24)], fill=(235, 240, 244, 110), width=1)
+
+    out = Image.composite(strip, bg_im, mask).convert("RGB")
+    frames.append(out.convert("P", palette=Image.Palette.ADAPTIVE, colors=64))
+
+  buf = io.BytesIO()
+  frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:], loop=0, duration=75, optimize=False)
+  fixed = _patch_gif89a_loop(buf.getvalue(), delay_cs=8)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_bytes(fixed)
+  return str(out_path)
+
+
+def render_vinyl_spin_gif(out_path: Path, bg_hex: str, acc_hex: str, sec_hex: str, is_dark: bool) -> str:
+  """58-rotating-vinyl-disc-gif: 180x180 16-frame seamlessly spinning vinyl/ring disc GIF89a."""
+  if not PIL_OK:
+    return ""
+  sz, n_frames = 180, 16
+  cx = cy = sz // 2
+  bg_c = hex_to_tuple(bg_hex)
+  acc = hex_to_tuple(acc_hex)
+  sec = hex_to_tuple(sec_hex)
+  disc_col = (24, 26, 30) if is_dark else (32, 35, 40)
+
+  frames: list[Any] = []
+  for f in range(n_frames):
+    ang0 = (f / float(n_frames)) * math.pi * 2
+    img = Image.new("RGBA", (sz, sz), bg_c + (255,))
+    draw = ImageDraw.Draw(img)
+    # Outer vinyl body + concentric micro-grooves
+    draw.ellipse((14, 14, sz - 14, sz - 14), fill=disc_col + (255,), outline=acc + (190,), width=2)
+    for r in (66, 58, 50, 42):
+      draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(88, 94, 102, 110), width=1)
+    # Rotating specular wedge reflections
+    for offset_ang in (0.0, math.pi):
+      a_deg = math.degrees(ang0 + offset_ang)
+      draw.pieslice((18, 18, sz - 18, sz - 18), start=a_deg, end=a_deg + 24, fill=(255, 255, 255, 34))
+    # Rotating center label + marker notch
+    draw.ellipse((cx - 28, cy - 28, cx + 28, cy + 28), fill=acc + (245,), outline=sec + (255,), width=2)
+    mx = cx + math.cos(ang0) * 18
+    my = cy + math.sin(ang0) * 18
+    draw.ellipse((mx - 4, my - 4, mx + 4, my + 4), fill=(255, 252, 240, 240))
+    draw.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=bg_c + (255,))
+    # Minimalist tonearm accent at top-right
+    draw.line([(sz - 20, 22), (sz - 34, 68)], fill=sec + (210,), width=3)
+    draw.ellipse((sz - 25, 17, sz - 15, 27), fill=sec + (240,))
+    frames.append(img.convert("RGB").convert("P", palette=Image.Palette.ADAPTIVE, colors=64))
+
+  buf = io.BytesIO()
+  frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:], loop=0, duration=75, optimize=False)
+  fixed = _patch_gif89a_loop(buf.getvalue(), delay_cs=8)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_bytes(fixed)
+  return str(out_path)
+
+
+def render_rolling_credits_gif(content: dict[str, Any], out_path: Path, tpl: dict[str, Any], group_members: list[str] | None = None) -> str:
+  """59-rolling-credits-gif: 640x360 24-frame film-style smooth vertical rolling credits GIF89a."""
+  if not PIL_OK:
+    return ""
+  w, h, n_frames = 640, 360, 24
+  bg_c = hex_to_tuple(tpl["bg_dark"])
+  acc = hex_to_tuple(tpl["accent_dark"])
+  sec = hex_to_tuple(tpl["secondary_dark"])
+  ink = hex_to_tuple(tpl["ink_dark"])
+  muted = hex_to_tuple(tpl["muted_dark"])
+
+  f_eye = _load_pil_font(14, tpl["font_body"])
+  f_big = _load_pil_font(44, tpl["font_serif"])
+  f_sub = _load_pil_font(20, tpl["font_serif"])
+  f_item = _load_pil_font(16, tpl["font_body"])
+
+  lines: list[tuple[str, Any, tuple[int, int, int]]] = [
+      (content.get("eyebrow", "FINALE · 致谢与鸣谢"), f_eye, acc),
+      (content.get("hero_title", "感谢聆听 · 敬请指正"), f_big, sec),
+      (content.get("subtitle", ""), f_sub, ink),
+      ("—  ·  —", f_eye, muted),
+  ]
+  extra_lines = list(content.get("credits_lines") or [])
+  if not extra_lines and group_members:
+    extra_lines = [f"汇报成员 · {m}" for m in group_members[:6]]
+  if not extra_lines:
+    extra_lines = ["内容策划 · 核心研究组", "视觉编排 · PPT — No AI", "数据核验 · 公开权威公报"]
+  for ln in extra_lines:
+    lines.append((str(ln), f_item, ink))
+  if content.get("footer_line"):
+    lines.append((str(content["footer_line"]), f_eye, muted))
+
+  # Render scrolling content strip once
+  row_h = 44
+  strip_h = max(h, len(lines) * row_h + 64)
+  strip = Image.new("RGBA", (w, strip_h), (0, 0, 0, 0))
+  sd = ImageDraw.Draw(strip)
+  cy_cur = 36
+  for txt, fnt, col in lines:
+    if txt:
+      sd.text((w // 2, cy_cur), txt[:34], fill=col + (245,), font=fnt, anchor="mm")
+    cy_cur += row_h
+
+  # Prebuild top/bottom cinematic fade bands
+  fade_band = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+  fd = ImageDraw.Draw(fade_band)
+  for band_y in range(68):
+    al = int(255 * ((68 - band_y) / 68.0) ** 1.5)
+    fd.line([(0, band_y), (w, band_y)], fill=bg_c + (al,))
+    fd.line([(0, h - 1 - band_y), (w, h - 1 - band_y)], fill=bg_c + (al,))
+
+  frames: list[Any] = []
+  total_travel = strip_h + 64
+  for f in range(n_frames):
+    t = f / float(n_frames)
+    frame = Image.new("RGBA", (w, h), bg_c + (255,))
+    # Subtle ambient frame border
+    fdraw = ImageDraw.Draw(frame)
+    fdraw.rectangle((22, 22, w - 22, h - 22), outline=acc + (70,), width=1)
+    y_off = int(h * 0.22 - t * total_travel)
+    frame.alpha_composite(strip, (0, y_off))
+    # Wrap-around second pass for seamless loop
+    frame.alpha_composite(strip, (0, y_off + total_travel))
+    frame = Image.alpha_composite(frame, fade_band)
+    frames.append(frame.convert("RGB").convert("P", palette=Image.Palette.ADAPTIVE, colors=96))
+
+  buf = io.BytesIO()
+  frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:], loop=0, duration=85, optimize=False)
+  fixed = _patch_gif89a_loop(buf.getvalue(), delay_cs=9)
+  out_path.parent.mkdir(parents=True, exist_ok=True)
+  out_path.write_bytes(fixed)
+  return str(out_path)
+
+
 def render_template_gallery(templates: list[dict[str, Any]], out_path: Path) -> str:
   """Render compact contact sheet showing all 40 parameterized palettes."""
   if not PIL_OK:
@@ -647,21 +1035,23 @@ def render_template_gallery(templates: list[dict[str, Any]], out_path: Path) -> 
 
 
 def render_effects_gallery(effects: list[dict[str, Any]], out_path: Path) -> str:
-  """Render 5x10 showcase contact sheet for the 50 5-stage artistic & motion effects."""
+  """Render 6x10 showcase contact sheet for the 60 5-stage artistic, GIF & native motion effects."""
   if not PIL_OK:
     return ""
-  cols = 5
+  cols = 6
   rows = math.ceil(len(effects) / cols)
-  cw, ch, pad = 292, 108, 12
+  cw, ch, pad = 278, 108, 11
   w = cols * cw + (cols + 1) * pad
   h = 74 + rows * ch + (rows + 1) * pad
   img = Image.new("RGB", (w, h), (16, 19, 22))
   draw = ImageDraw.Draw(img)
   f_hdr = _load_pil_font(22, "Noto Sans SC")
-  f_id = _load_pil_font(12, "Consolas")
+  f_id = _load_pil_font(11.5, "Consolas")
   f_nm = _load_pil_font(15, "Noto Sans SC")
-  f_sub = _load_pil_font(11.5, "Noto Sans SC")
-  draw.text((pad, 22), f"PPT — No AI · {len(effects)} 5-Stage Auto-Drawn Effects (Art & Painting Enhanced, 0 RGB)", fill=(242, 244, 243), font=f_hdr)
+  f_sub = _load_pil_font(11, "Noto Sans SC")
+  gif_cnt = sum(1 for e in effects if e.get("delivery") == "gif")
+  nat_cnt = len(effects) - gif_cnt
+  draw.text((pad, 22), f"PPT — No AI · {len(effects)} 5-Stage Effects Gallery ({nat_cnt} Native + {gif_cnt} GIF · Art Enhanced · 0 RGB)", fill=(242, 244, 243), font=f_hdr)
 
   stage_labels = {"opening": "① 开场", "setup": "② 铺垫", "development": "③ 展开", "climax": "④ 高潮", "ending": "⑤ 结尾"}
   for idx, e in enumerate(effects):
@@ -670,17 +1060,22 @@ def render_effects_gallery(effects: list[dict[str, Any]], out_path: Path) -> str
     x = pad + col_i * (cw + pad)
     y = 74 + pad + row_i * (ch + pad)
     acc = hex_to_tuple(e.get("accent", "#38BDF8"))
+    is_gif = e.get("delivery") == "gif"
     draw.rectangle((x, y, x + cw, y + ch), fill=(24, 29, 34), outline=(52, 58, 66), width=1)
     draw.rectangle((x, y, x + 5, y + ch), fill=acc)
-    if e.get("painting"):
-      draw.ellipse((x + cw - 28, y + 14, x + cw - 12, y + 30), outline=acc, width=2)
-      draw.ellipse((x + cw - 22, y + 20, x + cw - 18, y + 24), fill=acc)
-    draw.text((x + 14, y + 12), f"#{int(e.get('num', idx + 1)):02d}  {e.get('id', '')[:23]}", fill=acc, font=f_id)
-    draw.text((x + 14, y + 36), str(e.get("name_zh", ""))[:13], fill=(244, 245, 244), font=f_nm)
-    draw.text((x + 14, y + 64), str(e.get("name_en", ""))[:29], fill=(148, 156, 166), font=f_id)
+    # Delivery pill badge in top-right corner: [GIF] vs [原生]
+    badge_bg = (180, 83, 9) if is_gif else (30, 58, 52)
+    badge_fg = (254, 243, 199) if is_gif else (167, 243, 208)
+    badge_txt = "GIF" if is_gif else "原生"
+    draw.rounded_rectangle((x + cw - 46, y + 10, x + cw - 10, y + 29), radius=4, fill=badge_bg)
+    draw.text((x + cw - 28, y + 19), badge_txt, fill=badge_fg, font=f_sub, anchor="mm")
+
+    draw.text((x + 13, y + 12), f"#{int(e.get('num', idx + 1)):02d} {e.get('id', '')[:20]}", fill=acc, font=f_id)
+    draw.text((x + 13, y + 36), str(e.get("name_zh", ""))[:13], fill=(244, 245, 244), font=f_nm)
+    draw.text((x + 13, y + 63), str(e.get("name_en", ""))[:28], fill=(148, 156, 166), font=f_id)
     st_zh = stage_labels.get(e.get("stage", ""), e.get("stage", ""))
     tag_art = " · 绘画艺术" if e.get("painting") else ""
-    draw.text((x + 14, y + 84), f"{st_zh}{tag_art}", fill=(182, 190, 198), font=f_sub)
+    draw.text((x + 13, y + 84), f"{st_zh}{tag_art}", fill=(182, 190, 198), font=f_sub)
 
   out_path.parent.mkdir(parents=True, exist_ok=True)
   img.save(out_path, "PNG")
@@ -701,6 +1096,7 @@ def _render_slide_into(
     credits: list[str] | None = None,
     active_effects: set[str] | None = None,
     editable_titles: bool = False,
+    group_members: list[str] | None = None,
 ) -> None:
   """Compile one blueprint slide dict deterministically into a python-pptx slide object."""
   from pptx.dml.color import RGBColor
@@ -772,6 +1168,43 @@ def _render_slide_into(
       shp.line.width = Pt(border_pt)
     else:
       shp.line.fill.background()
+    if name:
+      shp.name = name
+    return shp
+
+  def add_gradient_fade_rect(slide_obj, x, y, w, h, hx: str, a_start: int = 86000, a_mid: int = 38000, name: str | None = None):
+    """54-gradient-fade-veil: Schema-valid native OOXML horizontal gradient veil (opaque/tinted left -> transparent right)."""
+    shp = slide_obj.shapes.add_shape(MSO_SHAPE.RECTANGLE, px(x), px(y), px(w), px(h))
+    shp.fill.solid()
+    shp.fill.fore_color.rgb = rgb(hx)
+    shp.line.fill.background()
+    # Strip default theme <p:style> so PowerPoint never applies blue Accent1 fallback or drop-shadow
+    style_el = shp._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}style")
+    if style_el is not None:
+      shp._element.remove(style_el)
+    clean_hex = hx.strip().lstrip("#").upper()
+    spPr = shp._element.spPr
+    grad_xml = (
+        f'<a:gradFill {nsdecls("a")} flip="none" rotWithShape="1">'
+        f'  <a:gsLst>'
+        f'    <a:gs pos="0"><a:srgbClr val="{clean_hex}"><a:alpha val="{a_start}"/></a:srgbClr></a:gs>'
+        f'    <a:gs pos="55000"><a:srgbClr val="{clean_hex}"><a:alpha val="{a_mid}"/></a:srgbClr></a:gs>'
+        f'    <a:gs pos="100000"><a:srgbClr val="{clean_hex}"><a:alpha val="0"/></a:srgbClr></a:gs>'
+        f'  </a:gsLst>'
+        f'  <a:lin ang="0" scaled="1"/>'
+        f'</a:gradFill>'
+    )
+    grad_el = parse_xml(grad_xml)
+    solid_el = spPr.find("{http://schemas.openxmlformats.org/drawingml/2006/main}solidFill")
+    if solid_el is not None:
+      solid_el.addprevious(grad_el)
+      spPr.remove(solid_el)
+    else:
+      ln_el = spPr.find("{http://schemas.openxmlformats.org/drawingml/2006/main}ln")
+      if ln_el is not None:
+        ln_el.addprevious(grad_el)
+      else:
+        spPr.append(grad_el)
     if name:
       shp.name = name
     return shp
@@ -858,6 +1291,32 @@ def _render_slide_into(
         slide_obj.shapes.add_picture(made_bg, px(0), px(0), px(1920), px(1080))
       else:
         add_rect(slide_obj, 0, 0, 1920, 1080, fill=c["bg"])
+      # Background-layer video-derived effects (strictly behind all cards & textboxes -> 0 occlusion)
+      if "52-floating-cloud-mist-gif" in effs:
+        mist_gif = render_floating_mist_gif(asset_dir / f"mist_{pg:02d}.gif", c["bg_hx"], c["acc_hx"], c["sec_hx"], is_d)
+        if mist_gif and Path(mist_gif).exists():
+          pic_ms = slide_obj.shapes.add_picture(mist_gif, px(0), px(884), px(1920), px(112))
+          pic_ms.name = "!!cloud_mist_gif"
+      if "54-gradient-fade-veil" in effs:
+        if bg_img and Path(bg_img).exists():
+          add_gradient_fade_rect(slide_obj, 0, 80, 1260, 916, c["bg_hx"], a_start=86000, a_mid=38000, name="!!grad_fade_veil")
+        else:
+          add_gradient_fade_rect(slide_obj, 0, 80, 1260, 916, c["acc_hx"], a_start=11000, a_mid=3500, name="!!grad_fade_veil")
+      if "51-layered-wave-papercut" in effs:
+        wp = render_wave_papercut_png(asset_dir / f"wave_pc_{pg:02d}.png", c["bg_hx"], c["acc_hx"], c["sec_hx"], is_d)
+        if wp and Path(wp).exists():
+          pic_wp = slide_obj.shapes.add_picture(wp, px(0), px(0), px(1920), px(1080))
+          pic_wp.name = "!!wave_papercut"
+      if "53-chinese-lattice-window" in effs:
+        cw_img = render_chinese_window_png(asset_dir / f"lattice_{pg:02d}.png", c["acc_hx"], c["sec_hx"], is_d)
+        if cw_img and Path(cw_img).exists():
+          pic_cw = slide_obj.shapes.add_picture(cw_img, px(0), px(0), px(1920), px(1080))
+          pic_cw.name = "!!lattice_window"
+      if "57-letter-o-spotlight-beam" in effs:
+        sb_img = render_spotlight_beam_png(asset_dir / f"spotbeam_{pg:02d}.png", c["acc_hx"], c["sec_hx"], is_d)
+        if sb_img and Path(sb_img).exists():
+          pic_sb = slide_obj.shapes.add_picture(sb_img, px(0), px(0), px(1920), px(1080))
+          pic_sb.name = "!!spot_beam"
     else:
       # Mask only top/bottom header & footer strips so full-bleed spotlight veils stay crisp inside 80..996
       add_rect(slide_obj, 0, 0, 1920, 80, fill=c["bg"])
@@ -1135,7 +1594,10 @@ def _render_slide_into(
     set_fade(sl)
     c_dark = colors_for(True)
     add_rect(sl, 0, 0, 1920, 1080, fill=c_dark["bg"])
-    gif_path = render_gif_ending(ct, asset_dir / f"ending_{pg:02d}.gif", template, ct.get("image_path"))
+    if "59-rolling-credits-gif" in effs:
+      gif_path = render_rolling_credits_gif(ct, asset_dir / f"credits_{pg:02d}.gif", template, group_members=group_members)
+    else:
+      gif_path = render_gif_ending(ct, asset_dir / f"ending_{pg:02d}.gif", template, ct.get("image_path"))
     if gif_path and Path(gif_path).exists():
       sl.shapes.add_picture(gif_path, px(0), px(0), px(1920), px(1080))
     else:
@@ -1181,7 +1643,40 @@ def _render_slide_into(
     vermilion = RGBColor(0xB9, 0x1C, 0x1C)
     add_rect(sl, 1812, 946, 28, 28, fill=None, border=vermilion, border_pt=1.8)
     add_rect(sl, 1818, 952, 16, 16, fill=vermilion, alpha=75)
-  if arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence", "gif_ending"):
+  # Foreground-margin GIF badge overlays (placed strictly in open gutters -> 0 text occlusion)
+  if "55-sunburst-progress-gif" in effs and arch not in ("cover_cutout", "spotlight_steps", "gif_ending", "references_grid"):
+    pct_lbl = f"{int(round((pg / max(1, total)) * 100))}%"
+    sb_gif = render_sunburst_progress_gif(asset_dir / f"sunburst_{pg:02d}.gif", c["bg_hx"], c["acc_hx"], c["sec_hx"], dark, label=pct_lbl)
+    if sb_gif and Path(sb_gif).exists():
+      if arch in ("split_compare", "wave_bridge"):
+        sl.shapes.add_picture(sb_gif, px(710), px(96), px(96), px(96)).name = "!!sunburst_gif"
+      else:
+        sl.shapes.add_picture(sb_gif, px(1736), px(94), px(104), px(104)).name = "!!sunburst_gif"
+  if "56-curved-filmstrip-gif" in effs and arch not in ("cover_cutout", "spotlight_steps", "gif_ending", "references_grid"):
+    fs_gif = render_curved_filmstrip_gif(asset_dir / f"filmstrip_{pg:02d}.gif", c["bg_hx"], c["acc_hx"], c["sec_hx"], dark)
+    if fs_gif and Path(fs_gif).exists():
+      if arch == "three_pillars":
+        sl.shapes.add_picture(fs_gif, px(1278), px(114), px(428), px(74)).name = "!!filmstrip_gif"
+      elif arch == "timeline_sequence":
+        sl.shapes.add_picture(fs_gif, px(1334), px(804), px(460), px(84)).name = "!!filmstrip_gif"
+      elif arch == "fan_chart_relay":
+        sl.shapes.add_picture(fs_gif, px(668), px(866), px(404), px(76)).name = "!!filmstrip_gif"
+      else:
+        sl.shapes.add_picture(fs_gif, px(1380), px(906), px(460), px(84)).name = "!!filmstrip_gif"
+  if "58-rotating-vinyl-disc-gif" in effs and arch not in ("spotlight_steps", "gif_ending", "references_grid"):
+    vn_gif = render_vinyl_spin_gif(asset_dir / f"vinyl_{pg:02d}.gif", c["bg_hx"], c["acc_hx"], c["sec_hx"], dark)
+    if vn_gif and Path(vn_gif).exists():
+      if arch == "timeline_sequence":
+        sl.shapes.add_picture(vn_gif, px(1694), px(800), px(124), px(124)).name = "!!vinyl_gif"
+      elif arch in ("three_pillars", "fan_chart_relay"):
+        sl.shapes.add_picture(vn_gif, px(1732), px(94), px(106), px(106)).name = "!!vinyl_gif"
+      elif arch == "split_compare":
+        sl.shapes.add_picture(vn_gif, px(700), px(94), px(102), px(102)).name = "!!vinyl_gif"
+      else:
+        sl.shapes.add_picture(vn_gif, px(1716), px(862), px(124), px(124)).name = "!!vinyl_gif"
+  if "60-scroll-zoom-reveal" in effs and arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence"):
+    set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:zoom dir="in"/></p:transition>')
+  elif arch not in ("spotlight_steps", "fan_overview", "fan_chart_relay", "wave_bridge", "timeline_sequence", "gif_ending"):
     if "01-curtain-doors-split" in effs and arch == "cover_cutout":
       set_std_transition(sl, '<p:transition xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" spd="med"><p:split orient="vert" inout="out"/></p:transition>')
     elif "34-camera-shutter-iris" in effs and pg % 3 == 0:
@@ -1214,6 +1709,7 @@ def compile_deck_pptx(blueprint: dict[str, Any], template: dict[str, Any], req_c
   slides_data = blueprint.get("slides", [])
   total = len(slides_data)
   editable_titles = bool((req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
+  group_members = list((req_card or {}).get("group_members") or blueprint.get("group_members") or [])
   seed_val = (req_card or {}).get("effect_seed") or blueprint.get("effect_seed")
   rng = random.Random(seed_val) if seed_val is not None else random.Random()
   for idx, sdata in enumerate(slides_data):
@@ -1223,7 +1719,7 @@ def compile_deck_pptx(blueprint: dict[str, Any], template: dict[str, Any], req_c
     base_effs = pick_stage_random_effects(idx, total, arch, dark, blueprint, req_card, is_wps, rng)
     effs = choreograph_slide_effects(idx, total, arch, dark, base_effs)
     slide_edit = bool(sdata.get("editable_titles", editable_titles))
-    _render_slide_into(sl, idx, total, sdata, template, asset_dir, is_wps, credits if idx == total - 1 else None, active_effects=effs, editable_titles=slide_edit)
+    _render_slide_into(sl, idx, total, sdata, template, asset_dir, is_wps, credits if idx == total - 1 else None, active_effects=effs, editable_titles=slide_edit, group_members=group_members)
 
   out_pptx.parent.mkdir(parents=True, exist_ok=True)
   prs.save(str(out_pptx))
@@ -1257,7 +1753,8 @@ def patch_single_slide_pptx(pptx_path: Path, blueprint: dict[str, Any], template
   rng = random.Random()
   effs = choreograph_slide_effects(slide_num - 1, len(slides_data), arch, dark, pick_stage_random_effects(slide_num - 1, len(slides_data), arch, dark, blueprint, req_card, is_wps, rng))
   editable_titles = bool(sdata.get("editable_titles") or (req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
-  _render_slide_into(sl, slide_num - 1, len(slides_data), sdata, template, asset_dir, is_wps, active_effects=effs, editable_titles=editable_titles)
+  group_members = list((req_card or {}).get("group_members") or blueprint.get("group_members") or [])
+  _render_slide_into(sl, slide_num - 1, len(slides_data), sdata, template, asset_dir, is_wps, active_effects=effs, editable_titles=editable_titles, group_members=group_members)
   prs.save(str(out_pptx))
   return {"patched_slide": slide_num, "output": str(out_pptx)}
 
