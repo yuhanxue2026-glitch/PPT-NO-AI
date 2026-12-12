@@ -996,26 +996,32 @@ def render_rolling_credits_gif(content: dict[str, Any], out_path: Path, tpl: dic
 
 
 def render_template_gallery(templates: list[dict[str, Any]], out_path: Path) -> str:
-  """Render compact contact sheet showing all 40 parameterized palettes."""
+  """Render compact 7-column contact sheet showing all 70 parameterized palettes (40 base + 30 Global Atlas curated)."""
   if not PIL_OK:
     return ""
-  cols = 5
+  cols = 7 if len(templates) > 40 else 5
   rows = math.ceil(len(templates) / cols)
-  cw, ch, pad = 260, 108, 12
+  cw, ch, pad = 252, 110, 11
   w = cols * cw + (cols + 1) * pad
-  h = 68 + rows * ch + (rows + 1) * pad
+  h = 72 + rows * ch + (rows + 1) * pad
   img = Image.new("RGB", (w, h), (18, 22, 20))
   draw = ImageDraw.Draw(img)
   f_hdr = _load_pil_font(22, "Noto Sans SC")
-  f_id = _load_pil_font(13, "Consolas")
-  f_nm = _load_pil_font(15, "Noto Sans SC")
-  draw.text((pad, 20), f"PPT — No AI · {len(templates)} Parameterized Templates Gallery (OFL Commercial-Safe)", fill=(241, 245, 243), font=f_hdr)
+  f_id = _load_pil_font(11.5, "Consolas")
+  f_nm = _load_pil_font(14, "Noto Sans SC")
+  f_tag = _load_pil_font(10.5, "Noto Sans SC")
+  draw.text((pad, 20), f"PPT — No AI · {len(templates)} Parameterized Templates Gallery (40 Base + 30 World Art / Arch / Top 300 Curated)", fill=(241, 245, 243), font=f_hdr)
 
+  fam_badges = {
+      "world-paintings-master": ("名画", (146, 64, 14), (254, 243, 199)),
+      "world-architecture-art": ("建筑", (15, 118, 110), (204, 251, 241)),
+      "top300-enterprise-design": ("企业", (67, 56, 202), (224, 231, 255)),
+  }
   for idx, t in enumerate(templates):
     c = idx % cols
     r = idx // cols
     x = pad + c * (cw + pad)
-    y = 68 + pad + r * (ch + pad)
+    y = 72 + pad + r * (ch + pad)
     is_d = t.get("default_theme") == "dark"
     bg = hex_to_tuple(t["bg_dark"] if is_d else t["bg_light"])
     ink = hex_to_tuple(t["ink_dark"] if is_d else t["ink_light"])
@@ -1023,12 +1029,17 @@ def render_template_gallery(templates: list[dict[str, Any]], out_path: Path) -> 
     sec = hex_to_tuple(t["secondary_dark"] if is_d else t["secondary"])
     draw.rectangle((x, y, x + cw, y + ch), fill=bg, outline=(90, 96, 94), width=1)
     draw.rectangle((x, y, x + cw, y + 6), fill=acc)
-    draw.text((x + 12, y + 16), t["id"], fill=acc, font=f_id)
-    draw.text((x + 12, y + 40), t["name"][:14], fill=ink, font=f_nm)
+    draw.text((x + 11, y + 15), t["id"][:24], fill=acc, font=f_id)
+    draw.text((x + 11, y + 38), t["name"][:14], fill=ink, font=f_nm)
+    badge = fam_badges.get(t.get("family", ""))
+    if badge:
+      btxt, bbg, bfg = badge
+      draw.rounded_rectangle((x + cw - 42, y + 74, x + cw - 10, y + 94), radius=4, fill=bbg)
+      draw.text((x + cw - 26, y + 84), btxt, fill=bfg, font=f_tag, anchor="mm")
     # 4 swatch chips
     for si, sw in enumerate([bg, ink, acc, sec]):
-      sx = x + 12 + si * 28
-      draw.rectangle((sx, y + 74, sx + 22, y + 92), fill=sw, outline=(120, 120, 120))
+      sx = x + 11 + si * 28
+      draw.rectangle((sx, y + 74, sx + 22, y + 94), fill=sw, outline=(120, 120, 120))
   out_path.parent.mkdir(parents=True, exist_ok=True)
   img.save(out_path, "PNG")
   return str(out_path)

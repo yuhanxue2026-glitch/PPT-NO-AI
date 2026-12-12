@@ -3,7 +3,7 @@
 
 Subcommands:
   init-card            Create/normalize requirement_card.json (simple/detailed/custom)
-  list-templates       Filter 40 parameterized OFL templates & optional swatch gallery
+  list-templates       Filter 70 parameterized OFL templates & optional swatch gallery
   fetch-media          Rate-limited CC0/commercial photo fetcher + quality & redline filters
   validate-blueprint   Cross-model JSON repair, weighted slot limit checks & rubric verification
   build-pptx           Deterministic 1920x1080 Office Morph / WPS compatible PPTX compiler
@@ -172,7 +172,7 @@ def text_weight(s: str) -> int:
 
 
 def load_templates() -> list[dict[str, Any]]:
-  return json.loads((REFS_DIR / "templates_40.json").read_text(encoding="utf-8"))
+  return json.loads((REFS_DIR / "templates_70.json").read_text(encoding="utf-8"))
 
 
 def load_effects() -> list[dict[str, Any]]:
@@ -243,6 +243,9 @@ def cmd_list_templates(args: argparse.Namespace) -> None:
   if args.discipline:
     dlow = args.discipline.lower()
     filtered = [t for t in filtered if dlow in [d.lower() for d in t.get("disciplines", [])] or dlow in t["family"].lower()]
+  if getattr(args, "family", ""):
+    flow = args.family.lower()
+    filtered = [t for t in filtered if flow in t["family"].lower()]
   if args.theme:
     filtered = [t for t in filtered if t.get("default_theme") == args.theme]
   if args.query:
@@ -993,8 +996,9 @@ def main() -> None:
   p_init.add_argument("--input", required=False, default="")
   p_init.add_argument("--output", required=True)
 
-  p_tpl = sub.add_parser("list-templates", help="Filter 40 parameterized templates")
+  p_tpl = sub.add_parser("list-templates", help="Filter 70 parameterized templates (40 base + 30 Global Color Atlas curated)")
   p_tpl.add_argument("--discipline", default="")
+  p_tpl.add_argument("--family", default="")
   p_tpl.add_argument("--theme", default="")
   p_tpl.add_argument("--query", default="")
   p_tpl.add_argument("--gallery-out", default="")
