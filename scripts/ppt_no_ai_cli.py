@@ -678,8 +678,12 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
     req, _ = load_json_tolerant(Path(args.requirement), auto_fix=True)
   if args.player:
     bp["target_player"] = args.player
+    if req is not None:
+      req["target_player"] = args.player
   if args.editable_titles:
     bp["editable_titles"] = True
+    if req is not None:
+      req["editable_titles"] = True
 
   # 1. Quick slot-limit validation
   errors: list[dict[str, Any]] = []
@@ -700,9 +704,10 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
     print(json.dumps({"ok": False, "stage": "validate", "repairs": repairs, "errors": errors[:8]}, ensure_ascii=False))
     sys.exit(1)
 
-  # 2. Resolve template (diverse per topic & optional family when unspecified) & compile PPTX only
-  tpl_id = args.template or bp.get("template_id") or (req or {}).get("template_id")
-  fam = getattr(args, "family", "") or bp.get("style_family") or bp.get("family") or (req or {}).get("style_family") or (req or {}).get("family")
+  # 2. Resolve template (explicit CLI --template or --family always overrides file defaults) & compile PPTX only
+  cli_fam = getattr(args, "family", "")
+  tpl_id = args.template or (None if cli_fam else (bp.get("template_id") or (req or {}).get("template_id")))
+  fam = cli_fam or bp.get("style_family") or bp.get("family") or (req or {}).get("style_family") or (req or {}).get("family")
   disc = (req or {}).get("discipline") or bp.get("discipline")
   seed_txt = bp.get("deck_title") or bp.get("topic") or (req or {}).get("topic") or ""
   tpl = find_template(tpl_id, disc, seed_text=seed_txt, family=fam)
