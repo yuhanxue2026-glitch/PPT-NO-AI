@@ -441,6 +441,90 @@ def _set_run_fonts_and_spacing(
   rPr.append(cs_el)
 
 
+def _apply_run_text_effects(
+    run: Any,
+    *,
+    grad_top_hex: str | None = None,
+    grad_bot_hex: str | None = None,
+    outline_hex: str | None = None,
+    outline_pt: float = 0.0,
+    shadow_alpha: int = 0,
+    shadow_blur_pt: float = 10.0,
+    shadow_dist_pt: float = 3.5,
+) -> None:
+  """Inject strict ECMA-376 DrawingML WordArt styling (<a:ln> -> <a:gradFill> -> <a:effectLst>) before fonts."""
+  rPr = run._r.get_or_add_rPr()
+
+  # Clean any prior style children we manage so repeated calls stay schema-valid
+  for tag in ("a:ln", "a:effectLst"):
+    for old in list(rPr.findall(qn(tag))):
+      rPr.remove(old)
+
+  if grad_top_hex and grad_bot_hex:
+    for tag in ("a:solidFill", "a:gradFill", "a:noFill"):
+      for old in list(rPr.findall(qn(tag))):
+        rPr.remove(old)
+
+  # Anchor insertion strictly BEFORE a:latin / a:ea / a:cs (ECMA-376 CT_TextCharacterProperties order)
+  first_font = None
+  for ftag in ("a:highlight", "a:uLnTx", "a:uLn", "a:uFillTx", "a:uFill", "a:latin", "a:ea", "a:cs", "a:extLst"):
+    cand = rPr.find(qn(ftag))
+    if cand is not None:
+      first_font = cand
+      break
+
+  def _insert_before_fonts(node: Any) -> None:
+    if first_font is not None:
+      first_font.addprevious(node)
+    else:
+      rPr.append(node)
+
+  # 1. Optional delicate rim outline (<a:ln>) must come BEFORE fill
+  if outline_hex and outline_pt > 0:
+    w_emu = max(3175, int(round(outline_pt * 12700)))
+    ohx = outline_hex.strip().lstrip("#").upper()
+    ln_el = parse_xml(
+        f'<a:ln {nsdecls("a")} w="{w_emu}" cap="rnd">'
+        f'  <a:solidFill><a:srgbClr val="{ohx}"><a:alpha val="62000"/></a:srgbClr></a:solidFill>'
+        f'</a:ln>'
+    )
+    # Insert ln before any existing solidFill as well
+    existing_fill = rPr.find(qn("a:solidFill")) or rPr.find(qn("a:gradFill"))
+    if existing_fill is not None:
+      existing_fill.addprevious(ln_el)
+    else:
+      _insert_before_fonts(ln_el)
+
+  # 2. Optional luminous gradient fill (<a:gradFill>) for genuine native WordArt
+  if grad_top_hex and grad_bot_hex:
+    thx = grad_top_hex.strip().lstrip("#").upper()
+    bhx = grad_bot_hex.strip().lstrip("#").upper()
+    gf_el = parse_xml(
+        f'<a:gradFill {nsdecls("a")} flip="none" rotWithShape="1">'
+        f'  <a:gsLst>'
+        f'    <a:gs pos="0"><a:srgbClr val="{thx}"/></a:gs>'
+        f'    <a:gs pos="62000"><a:srgbClr val="{thx}"/></a:gs>'
+        f'    <a:gs pos="100000"><a:srgbClr val="{bhx}"/></a:gs>'
+        f'  </a:gsLst>'
+        f'  <a:lin ang="5400000" scaled="1"/>'
+        f'</a:gradFill>'
+    )
+    _insert_before_fonts(gf_el)
+
+  # 3. Optional cinema drop shadow (<a:effectLst><a:outerShdw>)
+  if shadow_alpha > 0:
+    blur_emu = max(12700, int(round(shadow_blur_pt * 12700)))
+    dist_emu = max(0, int(round(shadow_dist_pt * 12700)))
+    eff_el = parse_xml(
+        f'<a:effectLst {nsdecls("a")}>'
+        f'  <a:outerShdw blurRad="{blur_emu}" dist="{dist_emu}" dir="5400000" algn="ctr" rotWithShape="0">'
+        f'    <a:srgbClr val="080A0C"><a:alpha val="{max(10000, min(90000, int(shadow_alpha)))}"/></a:srgbClr>'
+        f'  </a:outerShdw>'
+        f'</a:effectLst>'
+    )
+    _insert_before_fonts(eff_el)
+
+
 class SlideContext:
   """Unified drawing & metadata context passed into every Chrome, Morph FX, and Archetype renderer."""
 
@@ -458,7 +542,7 @@ class SlideContext:
       safe_box: SafeBox | None = None,
       morph: MorphContext | None = None,
       is_wps: bool = False,
-      editable_titles: bool = False,
+      editable_titles: bool = True,
       chrome_style: str = "editorial_minimal",
       active_effects: set[str] | None = None,
       bp_dir: Path | None = None,
@@ -703,6 +787,7 @@ class SlideContext:
       anim_group: int = 0,
       effect_hint: str = "",
       highlight_col: RGBColor | str | None = None,
+      text_shadow: bool = False,
   ) -> Any:
     def_cjk, def_lat = self.font_pair(role)
     eff_cjk = cjk_font or def_cjk
@@ -757,9 +842,101 @@ class SlideContext:
         r.font.italic = italic
         r.font.color.rgb = hi_col if is_hi else base_col
         _set_run_fonts_and_spacing(r, eff_cjk, eff_lat, spc=eff_spc)
+        if text_shadow:
+          _apply_run_text_effects(r, shadow_alpha=58000, shadow_blur_pt=8.0, shadow_dist_pt=2.5)
 
     self.anim.record(tb, anim_role, group=anim_group, effect_hint=effect_hint)
     return tb
+
+  def add_wordart_tb(
+      self,
+      x: float,
+      y: float,
+      w: float,
+      h: float,
+      text: Any,
+      *,
+      pt: float = 76.0,
+      top_hex: str = "#FFFFFF",
+      bot_hex: str = "#E6DCCB",
+      outline_hex: str = "#FFFFFF",
+      outline_pt: float = 0.65,
+      align: PP_ALIGN = PP_ALIGN.CENTER,
+      valign: MSO_ANCHOR = MSO_ANCHOR.MIDDLE,
+      ls: float = 1.14,
+      min_pt: float = 38.0,
+      spc: int | None = None,
+      name: str = "wordart_hero_title",
+      anim_role: str | None = "header",
+      prefer_calligraphy: bool = False,
+  ) -> Any:
+    """Create 100% natively editable DrawingML WordArt (borderless, zero box, gradient + shadow + rim stroke)."""
+    fam = str(self.template.get("family") or self.sdata.get("style_family") or "").strip().lower()
+    use_callig = prefer_calligraphy or fam in ("eastern-epigraphy", "eastern-civic", "editorial-magazine", "museum-botanical")
+    cjk_font = self.typography.get("cjk_display", "Noto Serif SC Black")
+    if use_callig and typo.is_font_installed("STXingkai") and fam in ("eastern-epigraphy", "eastern-civic"):
+      cjk_font = "STXingkai"
+    elif use_callig and typo.is_font_installed("Noto Serif SC Black"):
+      cjk_font = "Noto Serif SC Black"
+    lat_font = self.typography.get("latin_display", "Georgia")
+    eff_spc = spc if spc is not None else (65 if len(str(text or "").strip()) <= 12 else 30)
+
+    tb = self.add_tb(
+        x, y, w, h, text,
+        pt=pt, col=top_hex, role="hero",
+        cjk_font=cjk_font, latin_font=lat_font,
+        bold=True, align=align, valign=valign,
+        ls=ls, spc=eff_spc, min_pt=min_pt,
+        name=name, anim_role=anim_role,
+    )
+    for p in tb.text_frame.paragraphs:
+      for r in p.runs:
+        _apply_run_text_effects(
+            r,
+            grad_top_hex=top_hex,
+            grad_bot_hex=bot_hex,
+            outline_hex=outline_hex,
+            outline_pt=outline_pt,
+            shadow_alpha=72000,
+            shadow_blur_pt=12.0,
+            shadow_dist_pt=4.0,
+        )
+    return tb
+
+  def add_photo_backdrop(
+      self,
+      image_path: str | None,
+      *,
+      scrim_style: str = "cinema_center",
+      name: str = "!!backdrop_photo",
+  ) -> bool:
+    """Place a full-bleed 16:9 individually editable <p:pic> photo + soft edge-to-edge cinema scrim (ZERO boxes)."""
+    resolved = resolve_and_downsample_image(
+        image_path, self.asset_dir, bp_dir=self.bp_dir,
+        max_dim=1920, quality=88, target_ar=(CANVAS_W / CANVAS_H),
+        stats_sink=self.downsample_stats,
+    ) if image_path else None
+    if not resolved or not Path(resolved).exists():
+      return False
+
+    pic = self.slide.shapes.add_picture(resolved, px(0), px(0), px(CANVAS_W), px(CANVAS_H))
+    pic.name = name
+    attr_txt = self.attribution_map.get(str(image_path)) or self.attribution_map.get(Path(str(image_path)).name)
+    if attr_txt:
+      cnv = pic._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
+      if cnv is not None:
+        cnv.set("descr", clamp_text(f"Backdrop Photo | {attr_txt}", 255))
+
+    # Soft edge-to-edge camera vignette scrim (covers full 1920x1080 canvas so it is NEVER a floating box!)
+    dark_hex = "0B0D10"
+    if scrim_style == "cinema_left":
+      self.add_gradient_fade_rect(0, 0, CANVAS_W, CANVAS_H, dark_hex, a_start=74000, a_mid=42000, ang=0, name="backdrop_scrim")
+    elif scrim_style == "cinema_bottom":
+      self.add_gradient_fade_rect(0, 0, CANVAS_W, CANVAS_H, dark_hex, a_start=72000, a_mid=46000, ang=270, name="backdrop_scrim")
+    else:
+      # Balanced cinema dark veil keeping 48%+ real photo texture visible while guaranteeing crisp white WordArt contrast
+      self.add_rect(0, 0, CANVAS_W, CANVAS_H, fill=f"#{dark_hex}", alpha=48, name="backdrop_scrim", anim_role="bg")
+    return True
 
   def add_pic_or_placeholder(
       self,

@@ -462,45 +462,53 @@ def render_bento_grid(ctx: SlideContext) -> None:
 # ======================================================================
 
 def render_big_statement(ctx: SlideContext) -> None:
-  """Ultra-clean manifesto quote slide with **inline accent emphasis** and optional supporting stat."""
-  sb = _render_chrome(ctx)
-  c = ctx.c
+  """Ultra-clean manifesto quote slide with optional full-bleed real photo backdrop + **inline accent emphasis**."""
   ct = ctx.content
-
-  # Pick highlight color that always stays legible even on hero accent backgrounds
-  if c.is_hero:
-    if _contrast_ratio(c.bg_hx, c.sec_hx) >= 3.2:
-      hi_col = c.sec
-    else:
-      hi_col = c.ink
+  c = ctx.c
+  img_path = ct.get("image_path") or ct.get("bg_image_path")
+  has_photo = ctx.add_photo_backdrop(img_path, scrim_style="cinema_center", name="!!backdrop_photo") if img_path else False
+  if has_photo:
+    sb = _render_chrome(ctx, draw_bg=False)
+    ink_use = "#FAF8F4"
+    muted_use = "#E2DED4"
+    line_use = "#D8D4CC"
+    hi_col = _mix_hex(c.acc_hx, "#FFFFFF", 0.35)
+    q_col = "#FFFFFF"
   else:
-    hi_col = c.acc if _contrast_ratio(c.bg_hx, c.acc_hx) >= 3.0 else c.ink
+    sb = _render_chrome(ctx)
+    ink_use = c.ink
+    muted_use = c.muted
+    line_use = c.line
+    if c.is_hero:
+      hi_col = c.sec if _contrast_ratio(c.bg_hx, c.sec_hx) >= 3.2 else c.ink
+    else:
+      hi_col = c.acc if _contrast_ratio(c.bg_hx, c.acc_hx) >= 3.0 else c.ink
+    q_col = _mix_hex(c.bg_hx, c.ink_hx, 0.14) if c.is_hero else _mix_hex(c.bg_hx, c.acc_hx, 0.22)
 
   margin_x = sb.x + 76.0
   col_w = sb.w - 152.0
 
   # Oversized editorial opening quote glyph (subtle tint, zero overflow)
-  q_col = _mix_hex(c.bg_hx, c.ink_hx, 0.14) if c.is_hero else _mix_hex(c.bg_hx, c.acc_hx, 0.22)
-  ctx.add_tb(sb.x + 12, sb.y + 44, 220, 220, "“", pt=88.0, col=q_col, role="serif", bold=True, autofit=True, min_pt=56.0, anim_role="header")
+  ctx.add_tb(sb.x + 12, sb.y + 44, 220, 220, "“", pt=88.0, col=q_col, role="serif", bold=True, autofit=True, min_pt=56.0, anim_role="header", text_shadow=has_photo)
 
   eyebrow = str(ct.get("eyebrow") or "").strip()
   if eyebrow:
-    ctx.add_tb(margin_x, sb.y + 126, col_w, 34, eyebrow, pt=12.0, col=(c.muted if c.is_hero else c.acc), role="eyebrow", bold=True, anim_role="header")
+    ctx.add_tb(margin_x, sb.y + 126, col_w, 34, eyebrow, pt=12.0, col=(hi_col if has_photo else (c.muted if c.is_hero else c.acc)), role="eyebrow", bold=True, anim_role="header", text_shadow=has_photo)
 
   statement = str(ct.get("statement") or ct.get("title") or "").strip()
   stmt_y = sb.y + 196.0
   stmt_h = max(260.0, sb.bottom - 246.0 - stmt_y)
   ctx.add_tb(
       margin_x, stmt_y, col_w, stmt_h, statement,
-      pt=48.0, col=c.ink, role="serif", bold=True,
+      pt=48.0, col=ink_use, role="serif", bold=True,
       ls=1.42, valign=MSO_ANCHOR.MIDDLE, min_pt=26.0,
       highlight_col=hi_col,
-      anim_role="visual", anim_group=0,
+      anim_role="visual", anim_group=0, text_shadow=has_photo,
   )
 
   # Bottom hairline + attribution + optional supporting stat (open, zero box!)
   rule_y = sb.bottom - 200.0
-  ctx.add_line(margin_x, rule_y, col_w, 1.0, color=c.line, alpha=80, anim_role="callout")
+  ctx.add_line(margin_x, rule_y, col_w, 1.0, color=line_use, alpha=75, anim_role="callout")
 
   stat = ct.get("supporting_stat") if isinstance(ct.get("supporting_stat"), dict) else None
   has_stat = bool(stat and str(stat.get("value", "")).strip())
@@ -510,25 +518,25 @@ def render_big_statement(ctx: SlideContext) -> None:
   if attribution:
     ctx.add_tb(
         margin_x, rule_y + 28, attr_w, 118, attribution,
-        pt=15.5, col=c.muted, role="body", ls=1.52, valign=MSO_ANCHOR.MIDDLE, min_pt=12.0,
-        anim_role="callout",
+        pt=15.5, col=muted_use, role="body", ls=1.52, valign=MSO_ANCHOR.MIDDLE, min_pt=12.0,
+        anim_role="callout", text_shadow=has_photo,
     )
 
   if has_stat and stat is not None:
     div_x = margin_x + col_w * 0.68
-    ctx.add_line(div_x, rule_y + 28, 0.75, 112, color=c.line, alpha=75, anim_role="callout")
+    ctx.add_line(div_x, rule_y + 28, 0.75, 112, color=line_use, alpha=70, anim_role="callout")
     sx = div_x + 38.0
     sw = margin_x + col_w - sx
     ctx.add_tb(
         sx, rule_y + 18, sw, 78, str(stat.get("value", "")),
-        pt=52.0, col=(c.ink if c.is_hero else c.acc), role="kpi", bold=True, ls=1.0, min_pt=30.0,
-        anim_role="callout",
+        pt=52.0, col=(hi_col if has_photo else (c.ink if c.is_hero else c.acc)), role="kpi", bold=True, ls=1.0, min_pt=30.0,
+        anim_role="callout", text_shadow=has_photo,
     )
     if stat.get("label"):
       ctx.add_tb(
           sx, rule_y + 98, sw, 46, str(stat["label"]),
-          pt=12.5, col=c.muted, role="body", ls=1.35, min_pt=10.5,
-          anim_role="callout",
+          pt=12.5, col=muted_use, role="body", ls=1.35, min_pt=10.5,
+          anim_role="callout", text_shadow=has_photo,
       )
 
 

@@ -20,7 +20,12 @@ metadata:
 3. **Windows 固定 `uv run` 且单行无折行**：Windows 裸 `python` 常为 Store 空存根；固定用 `uv run --with python-pptx --with pillow python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" ...`。无 COM 或中文路径受限追加 `--no-com --workdir <ASCII路径>`。
 4. **熔断机制**：同一报错最多重试 **2 次**（超 2 次即停手汇报原文）；因审图或用户反馈修订蓝图重编不计入熔断。
 5. **不静默截断 + 视觉巡检**：短标题/印章超权重会精准报错而非静默裁剪；`qa_passed: true` 后抽查 `rendered_dir` PNG（确认无空图框/重叠/错位），再交付 `.pptx`。未要求时不额外导出 HTML/PDF/讲稿/视频。
-6. **中国大陆搜图规则**：最多调 1 次 `fetch-media`；若 `ssl_error`/`timeout`/`network_error` 或空结果，立即停止重试，改由模型自带联网搜图下载至 `.ppt-no-ai/media/` 并写 `media.json`（禁水印图、无审图号地图、国徽国旗），或完全断网时免图纯色+排版出稿。
+6. **全篇配图硬约束（2/5 密度 + 首尾实拍艺术字无方框 + AI 绘图门控 + 全可编辑）**：
+   - **五分之二图片底线**：任何 `N` 页 PPT **至少有 `ceil(N × 2 / 5)` 页（40%）**必须插入真实存在的图片（原生独立可编辑 `<p:pic>`，不得空占位符敷衍）。
+   - **首尾实拍底图 + 可编辑艺术字 + 严禁方框**：**第 1 页（封面）与最后 1 页（结尾）必须使用真实摄影图片作为全出血底图**（`content.image_path`），叠加 **100% 个人可编辑的原生 DrawingML 艺术字**，**严禁在首尾页画任何矩形方框/卡片框/色块板**。若有 `references_grid` 参考文献页，请置于倒数第 2 页，最后 1 页固定为真实底图+艺术字的 `gif_ending` 封底页。
+   - **AI 自绘模型与数量红线**：图片可搜索获取（`fetch-media` 或模型联网搜高清无水印横图），**也可自绘——但仅限 Gemini 与 GPT 模型可自绘，且全篇自绘最多 2 张，严禁用于第 1 页与最后 1 页**（需在蓝图或 `media.json` 标明 `"image_source": "ai_generated", "image_generator": "gemini"|"gpt"`；其他所有模型一律只准用真实搜图，禁止自绘）。
+   - **全篇 100% 个人可编辑**：默认开启原生可编辑艺术字与文本框（`editable_titles=true`），所有底图、插图、标题艺术字、正文与图表均可直接在 PowerPoint/WPS 中单独选中、改字、换图。
+   - **中国大陆搜图规则**：最多调 1 次 `fetch-media`；若 `ssl_error`/`timeout`/`network_error` 或空结果，立即停止重试，改由模型自带联网搜图下载高清无水印实景图至 `.ppt-no-ai/media/` 并写 `media.json`（禁水印图、无审图号地图、国徽国旗）。
 
 ---
 
@@ -34,7 +39,7 @@ metadata:
 - **Q5 视觉美学流派（10 大去 AI 味流派 / 70 套色板）**：`A.(推荐默认) 按学科智能选` / `B. editorial-magazine(Monocle/FT纸刊)` / `C. swiss-modernism(苏黎世/包豪斯)` / `D. architectural-monograph(安藤/隈研吾)` / `E. eastern-epigraphy(宋窑/西泠金石)` / `F. keynote-industrial(博朗/徕卡/钛灰)` / `G. academic-prestige(Nature/牛津/IEEE)` / `H. cinema-documentary(柯达/银盐纪实)` / `I. bold-poster-studio(先锋撞色海报)` / `J. museum-botanical(邱园/维米尔博物)` / `K. executive-consulting(深海蓝战略咨询)`
 - **Q6 明暗节奏**：`A.(推荐默认) editorial_wave(浅+深+主色满铺)` / `B. light_clean(清爽浅+主色破章)` / `C. dark_keynote(深邃黑+主色破章)` / `D. strict_light(全篇纯浅)` / `E. strict_dark(全篇纯深)`
 - **Q7 放映与转场导演流**：`A.(推荐默认) cinema_morph(Keynote平滑全能)` / `B. ae_motion_graphics(炸裂两段桥接)` / `C. editorial_magazine(纸刊翻页画册)` / `D. spatial_3d_stage(3D立方体展台)` / `E. dramatic_theater(剧场大幕仪式)` / `F. restraint_exec(咨询顶刊克制)` / `G. WPS兼容(--player wps 全稳态原生)`
-- **Q8 标题可改度**：`A.(推荐默认) 东方流派封面艺术字+正文全可改` / `B. 全篇100%纯文本框(--editable-titles)`
+- **Q8 标题可改度**：`A.(推荐默认) 全篇100%个人可编辑原生艺术字+文本框` / `B. 仅正文可改+东方封面手写体样式`
 - **Q9 内容与引注**：`A.(推荐默认) 主题撰写+GB/T 7714文献` / `B. 粘贴提纲/论文提炼` / `C. APA/IEEE英文规范` / `D. 简洁无文献页`
 - **Q10 特殊要求**：`A.(推荐默认) 无，直接生成 .pptx` / `B. 自定义补充（必含案例/避讳/额外导出）`
 
@@ -48,7 +53,11 @@ metadata:
    - **14–18 页 PPT 必须使用 ≥ 8 种不同版式**，优先覆盖开篇/叙事/数据图表/框架流程/收束五大类。
    - **禁止连续两页重复同一版式**（仅 `fan_chart_relay` / `spotlight_steps` 等显式 Morph 接力组除外）。
    - **每大章优先以 `section_hero` 破章**，配合 `hero` 主色满铺与 `!!morph_sec_num` / `!!morph_hero_panel` 跨页锚点。
-   - **`bento_grid` 全套限用 ≤ 1 页**（且严格 ≤ 3 格），严禁满屏小框卡片，保持大留白与呼吸感。
+   - **配图与首尾铁律（硬门禁，违反将阻断 `auto-build`）**：
+     - 全篇含图页数 **≥ `ceil(总页数 × 2/5)`**（如 10 页 ≥ 4 图、14 页 ≥ 6 图、15 页 ≥ 6 图），自然分布于首尾底图及 `editorial_gallery` / `split_compare` / `polaroid_stack` / `big_statement` / `section_hero` / `bento_grid` / `wave_bridge` / `fan_overview` / `spotlight_steps`。
+     - **第 1 页封面 & 最后 1 页 `gif_ending` 封底**必须配**真实搜索摄影图**（非 AI 生成图）作为全出血可编辑底图，自动渲染**原生可编辑艺术字**且**零方框**。
+     - **仅 Gemini / GPT** 允许自绘插图，且全篇 **≤ 2 张**、**不得用于首尾页**；其余模型必须全部使用真实搜索图片。
+     - 调用 `auto-build` 时如使用自绘图，请传 `--agent-model gemini`（或 `gpt`）并在对应页标明 `image_source: "ai_generated", image_generator: "gemini"|"gpt"`。
 3. **单行编译 `auto-build`**（中间资产隔离于 `.ppt-no-ai/`，不覆盖原蓝图）：
    ```powershell
    uv run --with python-pptx --with pillow python -B "<SKILL_DIR>/scripts/ppt_no_ai_cli.py" auto-build --blueprint slides_blueprint.json --output presentation.pptx

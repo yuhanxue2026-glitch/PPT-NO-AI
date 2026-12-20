@@ -150,174 +150,161 @@ def _maybe_art_title(
   )
 
 
-def render_cover_cutout(ctx: SlideContext) -> None:
-  """Centered sculptural editorial cover (100% backward compatible with v1 cover_cutout slots)."""
-  ct = ctx.content
-  render_chrome(ctx, bg_img=ct.get("image_path"), draw_bg=True, force_style="full_bleed_cinema", show_page_num=False)
+def _wordart_palette(ctx: SlideContext, has_photo: bool) -> tuple[str, str, str, str, str, str]:
+  """Return (top_hex, bot_hex, outline_hex, ink_hx, muted_hx, acc_hx) for borderless photo + WordArt."""
   ink_hx, muted_hx, line_hx, acc_hx = _chrome_palette(ctx)
+  if has_photo:
+    warm_tint = _blend_hex("#FFFFFF", ctx.c.acc_hx, 0.16)
+    bright_acc = _blend_hex(ctx.c.acc_hx, "#FFFFFF", 0.34)
+    return ("#FFFFFF", warm_tint, "#FFFFFF", "#FAF8F4", "#E6E2D8", bright_acc)
+  if ctx.c.is_dark or ctx.c.is_hero:
+    bot = _blend_hex(ink_hx, acc_hx, 0.22)
+    return (ink_hx, bot, ink_hx, ink_hx, muted_hx, acc_hx)
+  bot = _blend_hex(ink_hx, acc_hx, 0.28)
+  return (ink_hx, bot, acc_hx, ink_hx, muted_hx, acc_hx)
 
-  # Subtle edge Morph anchor strip for seamless handoff to section_hero / wave_bridge
-  panel_hx = _blend_hex(ctx.c.ink_hx, ctx.c.bg_hx, 0.08) if ctx.c.is_hero else acc_hx
-  ctx.add_rect(0, CANVAS_H - 10, CANVAS_W, 10, fill=panel_hx, name="!!morph_hero_panel", anim_role="morph_anchor")
 
-  # Optional vermilion seal (eastern PNG when available, refined vertical typographic mark otherwise)
+def render_cover_cutout(ctx: SlideContext) -> None:
+  """Borderless full-bleed real photo backdrop + 100% editable DrawingML WordArt cover (ZERO boxes)."""
+  ct = ctx.content
+  img_path = ct.get("image_path") or ct.get("bg_image_path")
+  has_photo = ctx.add_photo_backdrop(img_path, scrim_style="cinema_center", name="!!backdrop_photo") if img_path else False
+  if not has_photo:
+    render_chrome(ctx, bg_img=None, draw_bg=True, force_style="full_bleed_cinema", show_page_num=False)
+  _, _, line_hx, _ = _chrome_palette(ctx)
+  wa_top, wa_bot, wa_out, ink_hx, muted_hx, acc_hx = _wordart_palette(ctx, has_photo)
+  if has_photo:
+    line_hx = "#D8D4CC"
+
+  # Subtle bottom edge hairline Morph anchor (10px tall, not a content box)
+  panel_hx = acc_hx if has_photo else (_blend_hex(ctx.c.ink_hx, ctx.c.bg_hx, 0.08) if ctx.c.is_hero else acc_hx)
+  ctx.add_rect(0, CANVAS_H - 8, CANVAS_W, 8, fill=panel_hx, name="!!morph_hero_panel", anim_role="morph_anchor")
+
+  # Optional borderless typographic vertical seal (strictly ZERO rectangular box border!)
   seal = str(ct.get("seal_text") or "").strip()
   if seal:
-    va = _try_visual_assets()
-    seal_fn = getattr(va, "render_cinnabar_seal_png", None) if (va is not None and _is_eastern_family(ctx)) else None
-    drawn_png = False
-    if callable(seal_fn):
-      try:
-        sp = seal_fn(ctx.asset_dir / f"seal_cov_{ctx.slide_num:02d}.png", glyph=seal[:4], intaglio=True)
-        if sp and Path(sp).exists():
-          pic = ctx.slide.shapes.add_picture(str(sp), px(1740), px(108), px(82), px(82))
-          pic.name = "cover_seal"
-          ctx.anim.record(pic, "callout", group=2)
-          drawn_png = True
-      except Exception:
-        pass
-    if not drawn_png:
-      ctx.add_rect(1752, 108, 64, 174, fill=None, border=acc_hx, border_pt=1.8, anim_role="callout")
-      ctx.add_tb(
-          1754, 118, 60, 154, "\n".join(list(seal[:4])),
-          pt=14.5, col=acc_hx, role="serif", bold=True,
-          align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.08, anim_role="callout",
-      )
+    ctx.add_tb(
+        1756, 106, 62, 176, "\n".join(list(seal[:4])),
+        pt=15.0, col=acc_hx, role="serif", bold=True,
+        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.10,
+        anim_role="callout", text_shadow=has_photo,
+    )
 
   # Top restrained eyebrow
   eyebrow = str(ct.get("eyebrow") or "").strip()
   if eyebrow:
     ctx.add_tb(
-        220, 214, 1480, 48, eyebrow.upper(),
-        pt=11.5, col=acc_hx, role="eyebrow", bold=False,
-        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.2, anim_role="header",
+        220, 206, 1480, 48, eyebrow.upper(),
+        pt=12.0, col=acc_hx, role="eyebrow", bold=True,
+        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.2,
+        anim_role="header", text_shadow=has_photo,
     )
 
-  # Oversized native editable display title (calligraphy PNG only for eastern-epigraphy when allowed)
+  # 100% natively editable DrawingML WordArt hero title (zero boxes, never rasterized PNG!)
   hero_title = str(ct.get("hero_title") or "主题汇报").strip()
-  _maybe_art_title(
-      ctx, hero_title, 140, 286, 1640, 276,
-      align=PP_ALIGN.CENTER, pt=78.0,
-      ink_hx=ink_hx, sec_hx=ctx.c.sec_hx if not ctx.c.is_hero else ink_hx,
-      anim_role="header",
+  ctx.add_wordart_tb(
+      140, 278, 1640, 286, hero_title,
+      pt=80.0, top_hex=wa_top, bot_hex=wa_bot, outline_hex=wa_out,
+      outline_pt=0.7 if has_photo else 0.35,
+      align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.16,
+      min_pt=40.0, name="wordart_cover_title", anim_role="header",
   )
 
-  # Crisp Morph accent bar centered beneath main title
+  # Crisp Morph accent hairline centered beneath main WordArt
   ctx.add_rect(914, 592, 92, 4.5, fill=acc_hx, name="!!morph_accent_bar", anim_role="morph_anchor")
 
-  # Subtitle & quiet tagline with generous breathing margins
+  # Borderless subtitle & quiet tagline floating cleanly over the real photograph
   subtitle = str(ct.get("subtitle") or "").strip()
   if subtitle:
     ctx.add_tb(
         180, 636, 1560, 112, subtitle,
         pt=27.0, col=ink_hx, role="serif", bold=False,
-        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.35, anim_role="item_0",
+        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.35,
+        anim_role="item_0", text_shadow=has_photo,
     )
   tagline = str(ct.get("tagline") or "").strip()
   if tagline:
-    ctx.add_line(660, 816, 600, 0.75, color=line_hx, alpha=75, anim_role="callout")
+    ctx.add_line(660, 816, 600, 0.85, color=line_hx, alpha=70, anim_role="callout")
     ctx.add_tb(
         240, 838, 1440, 64, tagline,
-        pt=13.0, col=muted_hx, role="body",
-        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.45, anim_role="callout",
+        pt=13.5, col=muted_hx, role="body",
+        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.45,
+        anim_role="callout", text_shadow=has_photo,
     )
 
 
 def render_cover_editorial_split(ctx: SlideContext) -> None:
-  """Asymmetric magazine split cover: left 46% pure open typography + right 54% full-bleed visual."""
+  """Full-bleed real photo backdrop + left-aligned editorial editable WordArt (ZERO rectangular boxes)."""
   ct = ctx.content
-  render_chrome(ctx, bg_img=None, draw_bg=True, force_style="full_bleed_cinema", show_page_num=False)
-  ink_hx, muted_hx, line_hx, acc_hx = _chrome_palette(ctx)
+  img_path = ct.get("image_path") or ct.get("bg_image_path")
+  has_photo = ctx.add_photo_backdrop(img_path, scrim_style="cinema_left", name="!!backdrop_photo") if img_path else False
+  if not has_photo:
+    render_chrome(ctx, bg_img=None, draw_bg=True, force_style="full_bleed_cinema", show_page_num=False)
+  _, _, line_hx, _ = _chrome_palette(ctx)
+  wa_top, wa_bot, wa_out, ink_hx, muted_hx, acc_hx = _wordart_palette(ctx, has_photo)
+  if has_photo:
+    line_hx = "#D8D4CC"
 
-  split_x = 883.0  # 46% of 1920
-  right_w = CANVAS_W - split_x
-
-  # Right 54% full-bleed visual (or couture architectural color monolith + oversized issue numeral)
-  img_path = ct.get("image_path")
   issue_tag = str(ct.get("issue_tag") or ct.get("year_tag") or "").strip()
-  if img_path:
-    ctx.add_pic_or_placeholder(
-        img_path, split_x, 0, right_w, CANVAS_H,
-        label="", name="!!morph_media_primary", anim_role="morph_anchor", cover_fit=True,
-    )
-  else:
-    panel_bg, panel_ink, panel_muted = _contrast_panel_colors(ctx)
-    ctx.add_rect(split_x, 0, right_w, CANVAS_H, fill=panel_bg, name="!!morph_media_primary", anim_role="morph_anchor")
-    # Architectural hairlines & sculptural issue/year watermark
-    ctx.add_line(split_x + 72, 108, right_w - 144, 0.9, color=panel_ink, alpha=28, anim_role="chrome")
-    ctx.add_line(split_x + 72, CANVAS_H - 108, right_w - 144, 0.9, color=panel_ink, alpha=28, anim_role="chrome")
-    watermark = issue_tag or f"{ctx.morph.section_num_str or '01'}"
-    wm_pt = 152.0 if len(watermark) <= 4 else (104.0 if len(watermark) <= 7 else 74.0)
-    ctx.add_tb(
-        split_x + 48, 300, right_w - 96, 380, watermark,
-        pt=wm_pt, col=_blend_hex(panel_ink, panel_bg, 0.72), role="kpi", bold=True,
-        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.0, anim_role="visual", min_pt=52.0,
-    )
-    if issue_tag:
-      ctx.add_tb(
-          split_x + 72, CANVAS_H - 164, right_w - 144, 40, f"EDITION  ·  {issue_tag.upper()}",
-          pt=10.5, col=panel_muted, role="mono",
-          align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, anim_role="visual",
-      )
-    else:
-      ctx.add_tb(
-          split_x + 72, CANVAS_H - 164, right_w - 144, 40, "MONOGRAPH EDITION",
-          pt=10.5, col=panel_muted, role="eyebrow",
-          align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, anim_role="visual",
-      )
-
-  # Left 46% pure open masthead stage
-  pad_x = 96.0
-  col_w = split_x - pad_x * 2  # ~691px
+  pad_x = 104.0
+  col_w = 1040.0 if has_photo else 1120.0
 
   eyebrow = str(ct.get("eyebrow") or "").strip()
   if eyebrow:
     ctx.add_tb(
-        pad_x, 96, col_w, 40, eyebrow.upper(),
-        pt=10.5, col=acc_hx, role="eyebrow", bold=False,
-        valign=MSO_ANCHOR.MIDDLE, anim_role="header",
+        pad_x, 98, col_w, 40, eyebrow.upper(),
+        pt=11.5, col=acc_hx, role="eyebrow", bold=True,
+        valign=MSO_ANCHOR.MIDDLE, anim_role="header", text_shadow=has_photo,
     )
 
-  if issue_tag and img_path:
+  if issue_tag:
     ctx.add_tb(
-        pad_x, 140, col_w, 30, issue_tag.upper(),
-        pt=10.0, col=muted_hx, role="mono",
-        valign=MSO_ANCHOR.MIDDLE, anim_role="header",
+        1420, 92, 396, 52, issue_tag.upper(),
+        pt=18.0, col=muted_hx, role="mono", bold=True,
+        align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, anim_role="header", text_shadow=has_photo,
     )
 
   hero_title = str(ct.get("hero_title") or "主题汇报").strip()
-  ctx.add_tb(
-      pad_x, 250, col_w, 326, hero_title,
-      pt=64.0, col=ink_hx, role="hero", bold=True,
-      valign=MSO_ANCHOR.BOTTOM, ls=1.16, min_pt=34.0, anim_role="header",
+  ctx.add_wordart_tb(
+      pad_x, 244, col_w, 332, hero_title,
+      pt=74.0, top_hex=wa_top, bot_hex=wa_bot, outline_hex=wa_out,
+      outline_pt=0.7 if has_photo else 0.35,
+      align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.BOTTOM, ls=1.15,
+      min_pt=38.0, name="wordart_cover_title", anim_role="header",
   )
 
   # Shared Morph horizontal accent rule
-  ctx.add_rect(pad_x, 608, 92, 5.0, fill=acc_hx, name="!!morph_accent_bar", anim_role="morph_anchor")
+  ctx.add_rect(pad_x, 608, 108, 5.0, fill=acc_hx, name="!!morph_accent_bar", anim_role="morph_anchor")
 
   subtitle = str(ct.get("subtitle") or "").strip()
   if subtitle:
     ctx.add_tb(
-        pad_x, 642, col_w, 134, subtitle,
-        pt=20.0, col=muted_hx, role="serif", bold=False,
-        valign=MSO_ANCHOR.TOP, ls=1.48, min_pt=14.0, anim_role="item_0",
+        pad_x, 646, min(col_w, 920.0), 134, subtitle,
+        pt=22.0, col=ink_hx if has_photo else muted_hx, role="serif", bold=False,
+        valign=MSO_ANCHOR.TOP, ls=1.45, min_pt=15.0, anim_role="item_0", text_shadow=has_photo,
     )
 
   meta_line = str(ct.get("meta_line") or ct.get("tagline") or "").strip()
-  ctx.add_line(pad_x, 916, col_w, 0.85, color=line_hx, anim_role="callout")
+  ctx.add_line(pad_x, 914, 720, 0.85, color=line_hx, alpha=70, anim_role="callout")
   if meta_line:
     ctx.add_tb(
-        pad_x, 932, col_w, 56, meta_line,
-        pt=11.5, col=muted_hx, role="mono",
-        valign=MSO_ANCHOR.MIDDLE, ls=1.35, anim_role="callout",
+        pad_x, 930, 1200, 56, meta_line,
+        pt=12.5, col=muted_hx, role="mono",
+        valign=MSO_ANCHOR.MIDDLE, ls=1.35, anim_role="callout", text_shadow=has_photo,
     )
 
 
 def render_cover_bold_poster(ctx: SlideContext) -> None:
-  """Swiss/Studio bold poster cover: full-width 78-88pt typography + single bottom-right contrast panel."""
+  """Borderless cinema poster cover: full-bleed real photo + massive editable WordArt (ZERO boxes)."""
   ct = ctx.content
-  render_chrome(ctx, bg_img=ct.get("image_path"), draw_bg=True, force_style="full_bleed_cinema", show_page_num=False)
-  ink_hx, muted_hx, line_hx, acc_hx = _chrome_palette(ctx)
+  img_path = ct.get("image_path") or ct.get("bg_image_path")
+  has_photo = ctx.add_photo_backdrop(img_path, scrim_style="cinema_bottom", name="!!backdrop_photo") if img_path else False
+  if not has_photo:
+    render_chrome(ctx, bg_img=None, draw_bg=True, force_style="full_bleed_cinema", show_page_num=False)
+  _, _, line_hx, _ = _chrome_palette(ctx)
+  wa_top, wa_bot, wa_out, ink_hx, muted_hx, acc_hx = _wordart_palette(ctx, has_photo)
+  if has_photo:
+    line_hx = "#D8D4CC"
 
   # Top poster bar: kicker on left, crisp tabular year/issue tag on right
   kicker = str(ct.get("kicker") or ct.get("eyebrow") or "").strip()
@@ -325,49 +312,51 @@ def render_cover_bold_poster(ctx: SlideContext) -> None:
   if kicker:
     ctx.add_tb(
         88, 66, 1180, 48, kicker.upper(),
-        pt=12.0, col=acc_hx, role="eyebrow", bold=False,
-        valign=MSO_ANCHOR.MIDDLE, anim_role="header",
+        pt=12.5, col=acc_hx, role="eyebrow", bold=True,
+        valign=MSO_ANCHOR.MIDDLE, anim_role="header", text_shadow=has_photo,
     )
   if year_tag:
     ctx.add_tb(
         1420, 56, 412, 60, year_tag,
         pt=28.0, col=ink_hx, role="kpi", bold=True,
-        align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, ls=1.0, anim_role="header",
+        align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, ls=1.0,
+        anim_role="header", text_shadow=has_photo,
     )
-  ctx.add_line(88, 126, 1744, 1.0, color=line_hx, alpha=80, anim_role="chrome")
+  ctx.add_line(88, 126, 1744, 1.0, color=line_hx, alpha=65, anim_role="chrome")
 
-  # Massive edge-to-edge poster headline (78-88pt)
+  # Massive edge-to-edge native editable WordArt headline (zero boxes!)
   hero_title = str(ct.get("hero_title") or "重构叙事").strip()
   title_pt = 86.0 if len(hero_title) <= 14 else (78.0 if len(hero_title) <= 20 else 66.0)
-  ctx.add_tb(
-      88, 168, 1744, 464, hero_title,
-      pt=title_pt, col=ink_hx, role="hero", bold=True,
-      valign=MSO_ANCHOR.MIDDLE, ls=1.08, min_pt=42.0, anim_role="header",
+  ctx.add_wordart_tb(
+      88, 176, 1744, 448, hero_title,
+      pt=title_pt, top_hex=wa_top, bot_hex=wa_bot, outline_hex=wa_out,
+      outline_pt=0.75 if has_photo else 0.35,
+      align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, ls=1.08,
+      min_pt=42.0, name="wordart_cover_title", anim_role="header",
   )
 
-  # Minimal left accent anchor for Morph handoff
-  ctx.add_rect(88, 694, 118, 6.0, fill=acc_hx, name="!!morph_accent_bar", anim_role="morph_anchor")
-  ctx.add_line(88, 956, 260, 0.9, color=line_hx, alpha=70, anim_role="chrome")
+  # Minimal left accent anchor for Morph handoff (thin 6px bar, never a content box)
+  ctx.add_rect(88, 686, 118, 6.0, fill=acc_hx, name="!!morph_accent_bar", anim_role="morph_anchor")
+  ctx.add_rect(0, CANVAS_H - 8, CANVAS_W, 8, fill=acc_hx, name="!!morph_hero_panel", anim_role="morph_anchor")
 
-  # Single high-contrast bottom-right information slab (zero cluttered sub-boxes!)
-  panel_bg, panel_ink, panel_muted = _contrast_panel_colors(ctx)
-  px0, py0, pw0, ph0 = 1120.0, 668.0, 712.0, 300.0
-  ctx.add_rect(px0, py0, pw0, ph0, fill=panel_bg, name="!!morph_hero_panel", anim_role="morph_anchor")
-
+  # Borderless bottom-right subtitle & author typography (ZERO backing box!)
+  px0, py0, pw0 = 1040.0, 688.0, 792.0
   subtitle = str(ct.get("subtitle") or "").strip()
   author_line = str(ct.get("author_line") or ct.get("meta_line") or ct.get("tagline") or "").strip()
   if subtitle:
     ctx.add_tb(
-        px0 + 52, py0 + 44, pw0 - 104, 132, subtitle,
-        pt=20.0, col=panel_ink, role="serif", bold=True,
-        valign=MSO_ANCHOR.TOP, ls=1.38, min_pt=14.0, anim_role="item_0",
+        px0, py0, pw0, 126, subtitle,
+        pt=22.0, col=ink_hx, role="serif", bold=True,
+        align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.TOP, ls=1.38, min_pt=15.0,
+        anim_role="item_0", text_shadow=has_photo,
     )
   if author_line:
-    ctx.add_line(px0 + 52, py0 + 200, pw0 - 104, 0.85, color=panel_ink, alpha=38, anim_role="item_1")
+    ctx.add_line(px0 + 220, py0 + 148, pw0 - 220, 0.85, color=line_hx, alpha=65, anim_role="item_1")
     ctx.add_tb(
-        px0 + 52, py0 + 216, pw0 - 104, 52, author_line,
-        pt=12.0, col=panel_muted, role="mono",
-        valign=MSO_ANCHOR.MIDDLE, ls=1.25, anim_role="item_1",
+        px0, py0 + 164, pw0, 52, author_line,
+        pt=13.0, col=muted_hx, role="mono",
+        align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, ls=1.25,
+        anim_role="item_1", text_shadow=has_photo,
     )
 
 

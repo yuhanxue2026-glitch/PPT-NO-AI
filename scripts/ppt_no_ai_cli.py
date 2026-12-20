@@ -935,6 +935,270 @@ def cmd_fetch_media(args: argparse.Namespace) -> None:
 
 
 # ==========================================================
+# Image Density (2/5), AI-Draw Model/Quota & Cover/Closing Policy
+# ==========================================================
+_AI_SOURCE_TAGS = {
+    "ai_generated", "ai", "generated", "drawn", "ai_draw",
+    "gemini", "imagen", "nano-banana", "gpt", "dall-e", "dalle", "openai",
+}
+_AI_FILENAME_PREFIXES = (
+    "ai_", "ai-", "ai_gen_", "aigen_", "generated_", "gemini_", "imagen_", "gpt_", "dalle_", "dall_e_",
+)
+_ALLOWED_AI_MODEL_TOKENS = ("gemini", "imagen", "nano-banana", "gpt", "dall-e", "dalle", "openai", "chatgpt")
+
+
+def _is_allowed_ai_image_model(model_name: str) -> bool:
+  low = str(model_name or "").strip().lower()
+  if not low:
+    return False
+  return any(tok in low for tok in _ALLOWED_AI_MODEL_TOKENS)
+
+
+def _resolve_bp_image_file(raw_path: str, bp_dir: Path | None) -> Path | None:
+  s = str(raw_path or "").strip()
+  if not s:
+    return None
+  p = Path(s)
+  if p.is_absolute():
+    return p if p.exists() else None
+  if bp_dir is not None:
+    cand = (bp_dir / p).resolve()
+    if cand.exists():
+      return cand
+  return p.resolve() if p.exists() else None
+
+
+def _evaluate_image_policy(
+    blueprint: dict[str, Any],
+    bp_dir: Path | None,
+    media_manifest: dict[str, Any] | None = None,
+    agent_model: str = "",
+) -> dict[str, Any]:
+  """Enforce the 5 hard visual/editability rules across any blueprint:
+  1. At least ceil(N * 2 / 5) slides (40%) must embed existing images.
+  2. AI self-drawn images: ONLY Gemini or GPT allowed; max 2 per deck; NEVER on slide 1 or slide N.
+  3. Slide 1 (cover) & Slide N (closing) MUST use real searched/user photos (non-AI) as backdrop.
+  """
+  slides = list(blueprint.get("slides") or [])
+  total = len(slides)
+  required_image_slides = math.ceil(total * 2 / 5) if total > 0 else 0
+  top_agent = str(agent_model or blueprint.get("agent_model") or blueprint.get("model") or "").strip()
+
+  # Index media.json provenance by path & basename
+  media_lookup: dict[str, dict[str, Any]] = {}
+  for item in (media_manifest or {}).get("items", []):
+    if not isinstance(item, dict):
+      continue
+    for k in ("local_path", "abs_path"):
+      v = str(item.get(k) or "").strip()
+      if v:
+        media_lookup[v] = item
+        media_lookup[Path(v).name] = item
+
+  image_slides: set[int] = set()
+  real_photo_slides: set[int] = set()
+  ai_images: list[dict[str, Any]] = []
+  missing_files: list[dict[str, Any]] = []
+  violations: list[dict[str, Any]] = []
+  seen_ai_keys: set[tuple[int, str]] = set()
+
+  def _inspect_slot(
+      sidx: int,
+      field: str,
+      raw_path: Any,
+      explicit_src: Any = "",
+      explicit_gen: Any = "",
+  ) -> None:
+    if not isinstance(raw_path, str) or not raw_path.strip():
+      return
+    s_path = raw_path.strip()
+    resolved = _resolve_bp_image_file(s_path, bp_dir)
+    if resolved is None:
+      missing_files.append({"slide": sidx, "field": field, "path": s_path})
+      return
+
+    m_item = media_lookup.get(s_path) or media_lookup.get(resolved.name) or {}
+    src = str(explicit_src or m_item.get("source") or m_item.get("image_source") or "").strip().lower()
+    gen = str(explicit_gen or m_item.get("generator_model") or m_item.get("image_generator") or "").strip()
+
+    stem_low = resolved.stem.lower()
+    is_ai = (src in _AI_SOURCE_TAGS) or any(stem_low.startswith(pfx) for pfx in _AI_FILENAME_PREFIXES)
+    if is_ai and not gen:
+      if src in ("gemini", "imagen", "nano-banana"):
+        gen = src
+      elif src in ("gpt", "dall-e", "dalle", "openai"):
+        gen = src
+      elif stem_low.startswith(("gemini_", "imagen_")):
+        gen = "gemini"
+      elif stem_low.startswith(("gpt_", "dalle_", "dall_e_")):
+        gen = "gpt"
+      elif top_agent:
+        gen = top_agent
+
+    image_slides.add(sidx)
+    if is_ai:
+      k_ai = (sidx, str(resolved))
+      if k_ai not in seen_ai_keys:
+        seen_ai_keys.add(k_ai)
+        ai_images.append({"slide": sidx, "field": field, "path": resolved.name, "generator_model": gen or "undeclared"})
+      if not gen:
+        violations.append({
+            "slide": sidx, "type": "AI_IMAGE_GENERATOR_UNDECLARED", "field": field,
+            "fix": "AI 自绘图片必须标明 image_generator 为 'gemini' 或 'gpt'；非 Gemini/GPT 模型禁止自绘，请改用真实搜图。",
+        })
+      elif not _is_allowed_ai_image_model(gen):
+        violations.append({
+            "slide": sidx, "type": "AI_IMAGE_MODEL_FORBIDDEN", "field": field, "model": gen,
+            "fix": f"仅 Gemini 与 GPT 允许自绘图片，当前模型 '{gen}' 禁止自绘，请全部改为搜索获取的真实摄影图片。",
+        })
+      if sidx == 1 or sidx == total:
+        violations.append({
+            "slide": sidx, "type": "AI_IMAGE_FORBIDDEN_ON_COVER_OR_CLOSING", "field": field,
+            "fix": f"第 {sidx} 页（封面/结尾）严禁使用 AI 自绘图，必须使用真实摄影图片作为全出血底图。",
+        })
+    else:
+      real_photo_slides.add(sidx)
+
+  for idx, sdata in enumerate(slides, 1):
+    ct = sdata.get("content", {}) or {}
+    sl_src = sdata.get("image_source") or ct.get("image_source") or ""
+    sl_gen = sdata.get("image_generator") or ct.get("image_generator") or ""
+
+    for fld in ("image_path", "bg_image_path", "image_before", "image_after"):
+      _inspect_slot(idx, fld, ct.get(fld), sl_src, sl_gen)
+
+    raw_imgs = ct.get("images")
+    if isinstance(raw_imgs, list):
+      for ki, ent in enumerate(raw_imgs):
+        if isinstance(ent, str):
+          _inspect_slot(idx, f"images[{ki}]", ent, sl_src, sl_gen)
+        elif isinstance(ent, dict):
+          _inspect_slot(
+              idx, f"images[{ki}]",
+              ent.get("image_path") or ent.get("path"),
+              ent.get("image_source") or ent.get("source") or sl_src,
+              ent.get("image_generator") or ent.get("generator_model") or sl_gen,
+          )
+
+    for lkey in ("cards", "fans", "items", "cells"):
+      entries = ct.get(lkey)
+      if not isinstance(entries, list):
+        continue
+      for ki, ent in enumerate(entries):
+        if isinstance(ent, dict) and ent.get("image_path"):
+          _inspect_slot(
+              idx, f"{lkey}[{ki}].image_path",
+              ent.get("image_path"),
+              ent.get("image_source") or ent.get("source") or sl_src,
+              ent.get("image_generator") or ent.get("generator_model") or sl_gen,
+          )
+
+  if total > 0 and len(image_slides) < required_image_slides:
+    violations.append({
+        "slide": 0,
+        "type": "IMAGE_RATIO_BELOW_TWO_FIFTHS",
+        "image_slide_count": len(image_slides),
+        "required_image_slides": required_image_slides,
+        "total_slides": total,
+        "fix": f"任何 PPT 至少有五分之二（2/5 = 40%）的页面插入图片：当前仅 {len(image_slides)}/{total} 页含图，至少需 {required_image_slides} 页（其中首尾必须为真实摄影底图，AI 自绘仅限 Gemini/GPT 且全篇 ≤2 张）。",
+    })
+
+  if len(ai_images) > 2:
+    violations.append({
+        "slide": 0,
+        "type": "AI_IMAGE_LIMIT_EXCEEDED",
+        "ai_image_count": len(ai_images),
+        "max_allowed": 2,
+        "fix": f"AI 自绘图片全篇最多 2 张（且不能用于首尾）：当前已使用 {len(ai_images)} 张，请将其余替换为真实搜索图片。",
+    })
+
+  if total >= 1 and 1 not in real_photo_slides:
+    violations.append({
+        "slide": 1,
+        "type": "COVER_MISSING_REAL_PHOTO",
+        "fix": "PPT 第一页（封面）必须设置真实摄影图片 `content.image_path` 作为全出血底图 + 可编辑艺术字，不能用方框。",
+    })
+
+  if total >= 2 and total not in real_photo_slides:
+    violations.append({
+        "slide": total,
+        "type": "CLOSING_MISSING_REAL_PHOTO",
+        "fix": f"PPT 最后一页（第 {total} 页结尾）必须设置真实摄影图片 `content.image_path` 作为全出血底图 + 可编辑艺术字，不能用方框（若有参考文献页请置于倒数第二页，尾页固定用 gif_ending）。",
+    })
+
+  return {
+      "passed": len(violations) == 0,
+      "total_slides": total,
+      "required_image_slides": required_image_slides,
+      "image_slide_count": len(image_slides),
+      "image_slides": sorted(image_slides),
+      "real_photo_slide_count": len(real_photo_slides),
+      "ai_image_count": len(ai_images),
+      "ai_images": ai_images,
+      "cover_has_real_photo": (1 in real_photo_slides),
+      "closing_has_real_photo": (total in real_photo_slides) if total >= 2 else (1 in real_photo_slides),
+      "missing_image_files": missing_files,
+      "violations": violations,
+  }
+
+
+def _audit_cover_closing_pptx(prs: Any) -> dict[str, Any]:
+  """Verify Slide 1 (cover) and Slide N (closing) in compiled PPTX have editable text, photo backdrop, and ZERO boxes."""
+  if len(prs.slides) == 0:
+    return {"passed": True, "checked_slides": [], "forbidden_boxes": [], "missing_editable_text": [], "missing_backdrop_pic": []}
+
+  check_indices = [0] if len(prs.slides) == 1 else [0, len(prs.slides) - 1]
+  forbidden_boxes: list[dict[str, Any]] = []
+  missing_editable_text: list[int] = []
+  missing_backdrop_pic: list[int] = []
+
+  for idx0 in check_indices:
+    sl = prs.slides[idx0]
+    snum = idx0 + 1
+    pic_count = 0
+    text_count = 0
+    for sh in sl.shapes:
+      nm = str(getattr(sh, "name", "") or "")
+      w_px = sh.width / 6350.0
+      h_px = sh.height / 6350.0
+      l_px = sh.left / 6350.0
+      t_px = sh.top / 6350.0
+
+      if sh.shape_type == 13:  # PICTURE
+        if not nm.startswith("!!fx_"):
+          pic_count += 1
+        continue
+      if sh.has_text_frame and sh.text_frame.text.strip():
+        text_count += 1
+      # Flag any visible rectangular/rounded-rect box on cover/closing (excluding full-bleed scrim, thin hairlines <=16px, and offscreen Morph FX anchors)
+      if sh.shape_type == 1:  # AUTO_SHAPE
+        if nm.startswith("!!fx_") or nm in ("backdrop_scrim", "bg_canvas"):
+          continue
+        if l_px >= 1920 or t_px >= 1080 or (l_px + w_px) <= 0 or (t_px + h_px) <= 0:
+          continue
+        is_full_canvas = (w_px >= 1880 and h_px >= 1040)
+        is_hairline_or_bar = (w_px <= 16.0 or h_px <= 16.0)
+        if not is_full_canvas and not is_hairline_or_bar:
+          forbidden_boxes.append({
+              "slide": snum, "shape": nm or "auto_shape",
+              "w_px": round(w_px, 1), "h_px": round(h_px, 1),
+          })
+
+    if text_count == 0:
+      missing_editable_text.append(snum)
+    if pic_count == 0:
+      missing_backdrop_pic.append(snum)
+
+  return {
+      "passed": (len(forbidden_boxes) == 0 and len(missing_editable_text) == 0),
+      "checked_slides": [i + 1 for i in check_indices],
+      "forbidden_boxes": forbidden_boxes,
+      "missing_editable_text": missing_editable_text,
+      "missing_backdrop_pic": missing_backdrop_pic,
+  }
+
+
+# ==========================================================
 # Subcommand 4: validate-blueprint (28 Archetypes + List Slots + Transitions)
 # ==========================================================
 def _check_transition_spec(raw_tr: Any, valid_ids: set[str]) -> tuple[bool, str]:
@@ -1079,6 +1343,16 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
   if missing_refs and ref_nums:
     warnings.append({"type": "MISSING_REF_ENTRIES", "missing": missing_refs, "fix": "正文/脚注引用了编号，但末尾 references_grid 中缺少对应条目"})
 
+  wd_val = resolve_workdir(Path(args.output))
+  val_media = _auto_load_media("", bp_path, wd_val)
+  image_policy = _evaluate_image_policy(
+      blueprint, bp_path.resolve().parent, media_manifest=val_media,
+      agent_model=getattr(args, "agent_model", ""),
+  )
+  if not getattr(args, "skip_image_policy", False):
+    for v in image_policy["violations"]:
+      errors.append(v)
+
   applied_copy = ""
   if do_fix:
     heal = _heal_blueprint_copy(blueprint, trim_long_body=True)
@@ -1120,6 +1394,7 @@ def cmd_validate_blueprint(args: argparse.Namespace) -> None:
       "json_repairs_applied": repairs,
       "error_count": len(errors),
       "warning_count": len(warnings),
+      "image_policy": image_policy,
       "errors": errors,
       "warnings": warnings,
       "rubric_coverage": rubric_coverage,
@@ -1356,8 +1631,16 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
               "units": text_weight(v), "limit": lim, "excess_hanzi": excess_hz,
               "fix": f"第 {idx} 页 '{fld}' 超出上限（{text_weight(v)}/{lim} units，超出约 {excess_hz} 汉字），请缩短，拒绝静默截断。",
           })
+  media = _auto_load_media(getattr(args, "media", ""), bp_path, wd)
+  image_policy = _evaluate_image_policy(
+      bp, bp_path.resolve().parent, media_manifest=media,
+      agent_model=getattr(args, "agent_model", ""),
+  )
+  if not getattr(args, "skip_image_policy", False):
+    for v in image_policy["violations"]:
+      errors.append(v)
   if errors:
-    print(json.dumps({"compiled": False, "qa_passed": False, "stage": "validate", "repairs": repairs, "errors": errors[:8]}, ensure_ascii=False))
+    print(json.dumps({"compiled": False, "qa_passed": False, "stage": "validate", "repairs": repairs, "image_policy": image_policy, "errors": errors[:12]}, ensure_ascii=False))
     sys.exit(1)
 
   applied_bp_path = wd / "blueprint.applied.json"
@@ -1366,7 +1649,6 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
   _emit_stage("2/4 compile", "Running 3-pass v2 compiler (28 layouts + 4-gen transitions + p:timing)")
   seed_val, seed_source = render_engine.resolve_effect_seed(bp, req, cli_seed=getattr(args, "seed", None))
   tpl = _resolve_template_for_build(args, bp, req, seed_val=seed_val)
-  media = _auto_load_media(getattr(args, "media", ""), bp_path, wd)
   v2_opts = _resolve_v2_options(args, bp, req)
 
   build_res = render_engine.compile_deck_pptx(
@@ -1390,8 +1672,12 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
   aud_ns = argparse.Namespace(
       pptx=str(out_pptx),
       blueprint=str(applied_bp_path),
+      bp_dir=str(bp_path.resolve().parent),
       requirement=args.requirement or "",
       template=tpl["id"],
+      media=getattr(args, "media", ""),
+      agent_model=getattr(args, "agent_model", ""),
+      skip_image_policy=bool(getattr(args, "skip_image_policy", False)),
       workdir=str(wd),
       task_id="",
       no_com=bool(args.no_com),
@@ -1466,6 +1752,10 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       "orphan_morph_slides": aud.get("morph_audit", {}).get("orphan_morph_slides", []),
       "unique_archetypes": aud.get("diversity_audit", {}).get("unique_archetypes", 0),
       "missing_local_fonts": aud.get("font_authenticity", {}).get("missing_local_fonts", []),
+      "image_policy_passed": aud.get("image_policy", {}).get("passed", True),
+      "image_slides": f"{aud.get('image_policy', {}).get('image_slide_count', 0)}/{aud.get('image_policy', {}).get('total_slides', 0)} (min {aud.get('image_policy', {}).get('required_image_slides', 0)})",
+      "ai_image_count": aud.get("image_policy", {}).get("ai_image_count", 0),
+      "cover_closing_boxes": len(aud.get("cover_closing_audit", {}).get("forbidden_boxes", [])),
       "empty_image_slots": len(build_res.get("empty_image_slots", [])),
       "downsampled_images": len(build_res.get("downsampled_images", [])),
       "build_report": str(build_report_path),
@@ -1836,6 +2126,29 @@ def cmd_audit_pptx(args: argparse.Namespace, build_meta: dict[str, Any] | None =
 
   timing_valid = (len(duplicate_ctn_ids) == 0 and len(dangling_spids) == 0)
 
+  # Dim 11: 2/5 Image Density, Gemini/GPT-only AI-Draw Policy & Zero-Box Editable Cover/Closing
+  cover_closing_audit = _audit_cover_closing_pptx(prs)
+  skip_img_policy = bool(getattr(args, "skip_image_policy", False))
+  bp_dir_eff = Path(getattr(args, "bp_dir", "")) if getattr(args, "bp_dir", "") else (Path(args.blueprint).resolve().parent if args.blueprint else pptx_path.parent)
+  aud_media = _auto_load_media(getattr(args, "media", ""), Path(args.blueprint) if args.blueprint else pptx_path, wd)
+  if bp:
+    image_policy_audit = _evaluate_image_policy(
+        bp, bp_dir_eff, media_manifest=aud_media,
+        agent_model=getattr(args, "agent_model", ""),
+    )
+  else:
+    image_policy_audit = {"passed": True, "skipped": True, "violations": []}
+  if cover_closing_audit["forbidden_boxes"]:
+    visual_warnings.append(f"Forbidden box shapes on cover/closing slides: {cover_closing_audit['forbidden_boxes']}")
+  if not skip_img_policy and not image_policy_audit.get("passed", True):
+    for v in image_policy_audit.get("violations", []):
+      visual_warnings.append(f"Image policy violation ({v.get('type')}): {v.get('fix')}")
+
+  image_policy_ok = True if skip_img_policy else (
+      bool(image_policy_audit.get("passed", True))
+      and len(cover_closing_audit["missing_backdrop_pic"]) == 0
+  )
+
   passed = (
       len(leaks) == 0
       and len(typos) == 0
@@ -1847,11 +2160,13 @@ def cmd_audit_pptx(args: argparse.Namespace, build_meta: dict[str, Any] | None =
       and timing_valid
       and len(blacklisted_trans_hits) == 0
       and bool(palette_audit["passed"])
+      and bool(cover_closing_audit["passed"])
+      and image_policy_ok
   )
 
   report = {
       "passed": passed,
-      "qa_version": "2.0-10d",
+      "qa_version": "2.1-11d",
       "qa_level": qa_level,
       "com_skipped_checks": com_skipped,
       "visual_review_required": bool(not com_result.get("ran") or empty_slots or oversized_media or com_result.get("tight_box_count", 0) > 0),
@@ -1923,6 +2238,9 @@ def cmd_audit_pptx(args: argparse.Namespace, build_meta: dict[str, Any] | None =
           "missing_local_fonts": missing_local_fonts,
           "all_installed": len(missing_local_fonts) == 0,
       },
+      # Dim 11: 2/5 image ratio, Gemini/GPT-only AI-draw policy & zero-box editable cover/closing
+      "image_policy": image_policy_audit,
+      "cover_closing_audit": cover_closing_audit,
       # Preserved legacy summary fields
       "visual_sanity": {
           "serious_vinyl_leaks": serious_vinyl_leaks,
@@ -2124,6 +2442,8 @@ def main() -> None:
   p_val = sub.add_parser("validate-blueprint", help="Read-only 28-layout validator (use --fix for applied copy)")
   p_val.add_argument("--blueprint", required=True)
   p_val.add_argument("--requirement", default="")
+  p_val.add_argument("--agent-model", default="", help="Calling model name (only gemini/gpt may use ai_generated images)")
+  p_val.add_argument("--skip-image-policy", action="store_true", help="Skip 2/5 image & real cover/closing policy (offline test only)")
   p_val.add_argument("--fix", action="store_true")
   p_val.add_argument("--auto-fix", action="store_true")
   p_val.add_argument("--in-place", action="store_true")
@@ -2160,6 +2480,8 @@ def main() -> None:
   p_auto.add_argument("--allow-playful", action="store_true")
   p_auto.add_argument("--auto-trim", action="store_true")
   p_auto.add_argument("--strict", action="store_true")
+  p_auto.add_argument("--agent-model", default="", help="Calling model name (only gemini/gpt may use ai_generated images)")
+  p_auto.add_argument("--skip-image-policy", action="store_true", help="Skip 2/5 image & real cover/closing policy (offline test only)")
   p_auto.add_argument("--no-com", action="store_true")
   p_auto.add_argument("--output", required=True)
 
@@ -2185,6 +2507,9 @@ def main() -> None:
   p_aud.add_argument("--template", default="")
   p_aud.add_argument("--workdir", default="")
   p_aud.add_argument("--task-id", default="")
+  p_aud.add_argument("--media", default="")
+  p_aud.add_argument("--agent-model", default="")
+  p_aud.add_argument("--skip-image-policy", action="store_true")
   p_aud.add_argument("--no-com", action="store_true")
   p_aud.add_argument("--output", required=True)
 

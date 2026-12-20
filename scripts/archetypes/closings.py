@@ -193,24 +193,26 @@ def _try_render_ending_gif(ctx: SlideContext) -> str:
 
 
 def render_gif_ending(ctx: SlideContext) -> None:
-  """Couture vector cinematic closing by default; optional GIF only when explicitly activated & available."""
+  """Borderless full-bleed real photo backdrop + 100% editable DrawingML WordArt closing (ZERO boxes)."""
   ct = ctx.content
-  effs = ctx.active_effects
-  want_gif = ("41-gif-luminous-finale" in effs) or ("59-rolling-credits-gif" in effs)
+  img_path = ct.get("image_path") or ct.get("bg_image_path")
+  has_photo = ctx.add_photo_backdrop(img_path, scrim_style="cinema_center", name="!!backdrop_photo") if img_path else False
+  if not has_photo:
+    render_chrome(ctx, bg_img=None, draw_bg=True, force_style="full_bleed_cinema", show_page_num=False)
 
-  if want_gif:
-    gif_path = _try_render_ending_gif(ctx)
-    if gif_path and Path(gif_path).exists():
-      # Clean dark base beneath full-bleed GIF
-      c_dark = ctx.colors_for("dark")
-      ctx.add_rect(0, 0, CANVAS_W, CANVAS_H, fill=c_dark.bg, anim_role="bg")
-      pic = ctx.slide.shapes.add_picture(gif_path, px(0), px(0), px(CANVAS_W), px(CANVAS_H))
-      pic.name = "ending_gif"
-      return
-
-  # Default couture pure-vector cinematic closing (100% editable, zero AI sparkles!)
-  render_chrome(ctx, bg_img=ct.get("image_path"), draw_bg=True, force_style="full_bleed_cinema", show_page_num=False)
   ink_hx, muted_hx, line_hx, acc_hx = _chrome_palette(ctx)
+  if has_photo:
+    wa_top = "#FFFFFF"
+    wa_bot = _blend_hex("#FFFFFF", ctx.c.acc_hx, 0.16)
+    wa_out = "#FFFFFF"
+    ink_hx = "#FAF8F4"
+    muted_hx = "#E6E2D8"
+    line_hx = "#D8D4CC"
+    acc_hx = _blend_hex(ctx.c.acc_hx, "#FFFFFF", 0.34)
+  else:
+    wa_top = ink_hx
+    wa_bot = _blend_hex(ink_hx, acc_hx, 0.24)
+    wa_out = ink_hx if (ctx.c.is_dark or ctx.c.is_hero) else acc_hx
 
   eyebrow = str(ct.get("eyebrow") or "FINALE · 致谢").strip()
   hero_title = str(ct.get("hero_title") or "感谢聆听").strip()
@@ -218,25 +220,29 @@ def render_gif_ending(ctx: SlideContext) -> None:
   footer_line = str(ct.get("footer_line") or "").strip()
 
   ctx.add_tb(
-      240, 268, 1440, 44, eyebrow.upper(),
-      pt=11.5, col=acc_hx, role="eyebrow",
-      align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, anim_role="header",
+      240, 260, 1440, 44, eyebrow.upper(),
+      pt=12.0, col=acc_hx, role="eyebrow", bold=True,
+      align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE,
+      anim_role="header", text_shadow=has_photo,
   )
-  ctx.add_tb(
-      140, 326, 1640, 200, hero_title,
-      pt=76.0, col=ink_hx, role="hero", bold=True,
-      align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.12, min_pt=40.0, anim_role="header",
+  ctx.add_wordart_tb(
+      140, 318, 1640, 214, hero_title,
+      pt=82.0, top_hex=wa_top, bot_hex=wa_bot, outline_hex=wa_out,
+      outline_pt=0.7 if has_photo else 0.35,
+      align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.12,
+      min_pt=42.0, name="wordart_closing_title", anim_role="header",
   )
-  ctx.add_rect(912, 548, 96, 4.0, fill=acc_hx, name="!!morph_accent_bar", anim_role="morph_anchor")
+  ctx.add_rect(912, 552, 96, 4.0, fill=acc_hx, name="!!morph_accent_bar", anim_role="morph_anchor")
 
   if subtitle:
     ctx.add_tb(
-        220, 588, 1480, 96, subtitle,
-        pt=24.0, col=muted_hx, role="serif",
-        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.42, min_pt=15.0, anim_role="item_0",
+        220, 592, 1480, 96, subtitle,
+        pt=24.0, col=ink_hx if has_photo else muted_hx, role="serif",
+        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.42, min_pt=15.0,
+        anim_role="item_0", text_shadow=has_photo,
     )
 
-  # Optional ultra-clean team / credits line
+  # Optional ultra-clean team / credits line (strictly borderless, zero boxes!)
   credits_lines = [str(x).strip() for x in (ct.get("credits_lines") or []) if str(x).strip()]
   if not credits_lines and ctx.group_members:
     for m in ctx.group_members[:6]:
@@ -250,16 +256,18 @@ def render_gif_ending(ctx: SlideContext) -> None:
   if credits_lines:
     ctx.add_tb(
         200, 744, 1520, 76, "    ·    ".join(credits_lines[:6]),
-        pt=12.5, col=muted_hx, role="body",
-        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.48, anim_role="item_1",
+        pt=13.0, col=muted_hx, role="body",
+        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.48,
+        anim_role="item_1", text_shadow=has_photo,
     )
 
   if footer_line:
-    ctx.add_line(240, 916, 1440, 0.75, color=line_hx, alpha=78, anim_role="callout")
+    ctx.add_line(240, 916, 1440, 0.85, color=line_hx, alpha=70, anim_role="callout")
     ctx.add_tb(
         240, 932, 1440, 48, footer_line,
-        pt=11.5, col=muted_hx, role="mono",
-        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.2, anim_role="callout",
+        pt=12.0, col=muted_hx, role="mono",
+        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.2,
+        anim_role="callout", text_shadow=has_photo,
     )
 
 

@@ -11,43 +11,47 @@
 4. **破章节奏**：每个大章优先以 `section_hero`（`theme: "hero"`）开启，自动提供 `!!morph_sec_num` 与 `!!morph_hero_panel` 跨页锚点。
 5. **去方格克制**：`bento_grid` **全套限用 ≤ 1 页**（且渲染端强制截断最多 3 格）；`three_pillars`、`kpi_dashboard`、`versus_matrix`、`process_chevron`、`summary_takeaways` 均采用无边框开放留白+细分割线设计。
 6. **6 套 Chrome 外框兼容**：所有版式自动适配 `editorial_minimal` / `swiss_index` / `vertical_rail` / `bottom_ticker` / `museum_placard` / `full_bleed_cinema`。
+7. **2/5 图片底线 + 首尾实拍艺术字无方框 + Gemini/GPT 绘图红线**：
+   - 全篇至少 **`ceil(总页数 × 2 / 5)` 页（40%）**必须插入真实存在的图片文件（原生独立可编辑 `<p:pic>`）。
+   - **第 1 页（封面）与最后 1 页（结尾 `gif_ending`）**必须使用**真实摄影图片**作为全出血底图（`content.image_path`），引擎自动渲染**100% 个人可编辑的原生 DrawingML 艺术字**并严格**禁止任何方框/卡片框**（若有 `references_grid` 放倒数第 2 页）。
+   - **仅 Gemini 与 GPT** 允许自绘图片，且全篇**最多 2 张**、**严禁用于首尾页**（须标明 `"image_source": "ai_generated", "image_generator": "gemini"|"gpt"`）；其他模型一律使用真实搜索图片。
 
 ---
 
 ## 一、开篇与章节枢纽（5 套 · `openers.py`）
 
-### 1. `cover_cutout` — 居中艺术封面
-- **视觉与主题**：居中超大双轨标题 + 底部 92px 强调条 + 可选右上角印章；推荐 `hero` 或 `light`。仅 `eastern-epigraphy` 且未开启 `--editable-titles` 时使用行书 PNG，其余流派为 100% 可改文本框。
-- **Morph 锚点**：`!!morph_hero_panel`, `!!morph_accent_bar` ｜ **推荐转场**：`flythrough_in`, `curtains`, `drape_l`
+### 1. `cover_cutout` — 居中无框实拍底图 + 可编辑艺术字封面
+- **视觉与主题**：**全出血真实摄影底图（原生可编辑 `<p:pic>`）+ 居中 100% 个人可编辑 DrawingML 艺术字 + 极细强调条**；严禁矩形方框、严禁光栅化死图。
+- **Morph 锚点**：`!!backdrop_photo`, `!!morph_hero_panel`, `!!morph_accent_bar` ｜ **推荐转场**：`flythrough_in`, `curtains`, `drape_l`
 - **槽位与上限**：
   - `hero_title` **[严控短槽]**：≤ **18**（2–8 字最佳）
   - `eyebrow`：≤ **56**
   - `subtitle`：≤ **52**
   - `tagline`：≤ **88**
-  - `seal_text` **[严控短槽]**：≤ **8**（可选，2–4 字）
-  - `image_path`（可选，背景图）
+  - `seal_text` **[严控短槽]**：≤ **8**（可选，无框竖排印文 2–4 字）
+  - `image_path` **（首张封面必填真实摄影图，禁用 AI 生成图）**
 
-### 2. `cover_editorial_split` — 非对称杂志分栏封面
-- **视觉与主题**：左 46% 极净刊头排版 + 右 54% 全出血实拍或建筑感大色块期号水印；推荐 `light`。
-- **Morph 锚点**：`!!morph_media_primary`, `!!morph_accent_bar` ｜ **推荐转场**：`drape_l`, `pan_l`, `reveal_l`
+### 2. `cover_editorial_split` — 左排版实拍全出血封面（无方框）
+- **视觉与主题**：全出血真实摄影底图 + 左侧柔暗渐变蒙版 + 左对齐 100% 可编辑 DrawingML 艺术字，零矩形分栏色块框。
+- **Morph 锚点**：`!!backdrop_photo`, `!!morph_accent_bar` ｜ **推荐转场**：`drape_l`, `pan_l`, `reveal_l`
 - **槽位与上限**：
   - `hero_title` **[严控短槽]**：≤ **28**（允许 `\n`）
   - `eyebrow`：≤ **52**
   - `subtitle`：≤ **68**
   - `meta_line`（备选 `tagline`）：≤ **76**
   - `issue_tag` **[严控短槽]**（备选 `year_tag`）：≤ **20**
-  - `image_path`（可选，右 54% 实拍）
+  - `image_path` **（首张封面必填真实摄影图，禁用 AI 生成图）**
 
-### 3. `cover_bold_poster` — 先锋海报巨字封面
-- **视觉与主题**：通栏 66–86pt 海报主标题 + 顶栏年份标 + 右下单一高对比信息块；推荐 `hero` 或 `dark`。
-- **Morph 锚点**：`!!morph_hero_panel`, `!!morph_accent_bar` ｜ **推荐转场**：`uncover_u`, `morph_diagonal_guillotine`, `doors_vert`
+### 3. `cover_bold_poster` — 先锋海报无框实拍巨字封面
+- **视觉与主题**：全出血真实摄影底图 + 通栏 66–86pt 原生可编辑艺术字 + 顶栏年份标 + 右下角无框落款，彻底去除底右矩形色块框。
+- **Morph 锚点**：`!!backdrop_photo`, `!!morph_hero_panel`, `!!morph_accent_bar` ｜ **推荐转场**：`uncover_u`, `morph_diagonal_guillotine`, `doors_vert`
 - **槽位与上限**：
   - `hero_title` **[严控短槽]**：≤ **28**
   - `kicker`（备选 `eyebrow`）：≤ **40**
   - `subtitle`：≤ **72**
   - `author_line`（备选 `meta_line` / `tagline`）：≤ **72**
   - `year_tag` **[严控短槽]**（备选 `issue_tag`）：≤ **14**
-  - `image_path`（可选，全幅背景图）
+  - `image_path` **（首张封面必填真实摄影图，禁用 AI 生成图）**
 
 ### 4. `section_hero` — 高定章节分隔页
 - **视觉与主题**：左侧满高对比色块 + 180–210pt 巨型章号 `!!morph_sec_num` + 右侧开放标题与 0–3 条细线导读；强烈推荐 `hero`。
@@ -307,15 +311,16 @@
   - `cta_body`：≤ **120**
   - `cta_meta`（可选，备选 `contact`）：底部等宽联系/落款行
 
-### 27. `gif_ending` — 电影级封底 / 致谢页
-- **视觉与主题**：**默认 100% 可编辑纯矢量电影封底**（零廉价光斑）；仅当显式启用 `41-gif-luminous-finale` 或 `59-rolling-credits-gif` 时才合成 GIF 尾页。推荐 `dark` 或 `hero`。
+### 27. `gif_ending` — 实拍全出血无框艺术字封底页（尾页固定推荐）
+- **视觉与主题**：**全出血真实摄影底图（原生独立可编辑 `<p:pic>`）+ 100% 个人可编辑原生 DrawingML 艺术字致谢 + 零方框落款**，绝不压平成不可编辑死图。
 - **推荐转场**：`prestige`, `reveal_blk_l`, `fade_thru_black`
 - **槽位与上限**：
   - `eyebrow`：≤ **44**
   - `hero_title` **[严控短槽]**：≤ **22**
   - `subtitle`：≤ **36**
   - `footer_line`：≤ **84**
-  - `credits_lines`（可选，最多 6 项字符串数组）、`image_path`（可选）
+  - `credits_lines`（可选，最多 6 项字符串数组）
+  - `image_path` **（最后尾页必填真实摄影图，禁用 AI 生成图）**
 
 ### 28. `references_grid` — 规范参考文献与图源页
 - **视觉与主题**：≤ 7 条优雅单栏，**8–14 条自动切换双栏并加极细中缝线**，自动附加 `Image Credits`；推荐 `light`。

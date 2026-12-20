@@ -575,7 +575,11 @@ def compile_deck_pptx(
 
   slides_data = list(blueprint.get("slides") or [])
   total = len(slides_data)
-  editable_titles = bool((req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
+  # Default 100% individually editable native titles/WordArt unless explicitly set to False
+  raw_edit = (req_card or {}).get("editable_titles")
+  if raw_edit is None:
+    raw_edit = blueprint.get("editable_titles")
+  editable_titles = True if raw_edit is None else bool(raw_edit)
   group_members = list((req_card or {}).get("group_members") or blueprint.get("group_members") or [])
   seed_val, seed_source = resolve_effect_seed(blueprint, req_card, cli_seed=effect_seed)
   reg_raw = (req_card or {}).get("register") or blueprint.get("register")
@@ -838,7 +842,12 @@ def patch_single_slide_pptx(
   if disable_mesh_aura and str(tpl_effective.get("bg_texture", "clean")).lower() in ("mesh", "mesh_aura", "bokeh", "watercolor"):
     tpl_effective["bg_texture"] = "clean"
 
-  editable_titles = bool(sdata.get("editable_titles") or (req_card or {}).get("editable_titles") or blueprint.get("editable_titles"))
+  raw_edit = sdata.get("editable_titles")
+  if raw_edit is None:
+    raw_edit = (req_card or {}).get("editable_titles")
+  if raw_edit is None:
+    raw_edit = blueprint.get("editable_titles")
+  editable_titles = True if raw_edit is None else bool(raw_edit)
   group_members = list((req_card or {}).get("group_members") or blueprint.get("group_members") or [])
   spot_count = sum(1 for s in slides_data if resolve_archetype(s.get("archetype", "")) == "spotlight_steps")
   active_effs = choreograph_slide_effects(
