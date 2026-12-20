@@ -1,0 +1,424 @@
+{
+  "deck_title": "端侧大模型工程化跃迁：2026 架构演进报告",
+  "template_id": "31-titanium-anodized",
+  "style_family": "keynote-industrial",
+  "chrome_style": "bottom_ticker",
+  "transition_preset": "ae_motion_graphics",
+  "cinema_bridges": "chapters",
+  "palette_rhythm": "editorial_wave",
+  "anim_mode": "stagger",
+  "target_player": "office",
+  "register": "cn-comp-pitch",
+  "slides": [
+    {
+      "slide_num": 1,
+      "archetype": "cover_bold_poster",
+      "theme": "dark",
+      "section": "封面 · 技术主题",
+      "footnote": "端侧智能架构实验室 · 2026 年度工程报告",
+      "speaker": "陈启明",
+      "notes": "欢迎来到 2026 端侧大模型工程化演进报告。过去两年竞争集中在参数规模，今年的核心命题转向每瓦特每秒的真实体验。",
+      "content": {
+        "kicker": "EDGE LLM ENGINEERING  ·  KEYNOTE 2026",
+        "year_tag": "2026",
+        "hero_title": "端侧大模型\n工程化跃迁",
+        "subtitle": "从实验室演示到全天候本地智能的架构重构",
+        "author_line": "陈启明  ·  端侧系统架构组  ·  2026.05"
+      }
+    },
+    {
+      "slide_num": 2,
+      "archetype": "section_hero",
+      "theme": "hero",
+      "section": "01 · 算力与体验拐点",
+      "footnote": "第一篇章：为何 2026 成为端侧推理的工程分水岭。",
+      "speaker": "陈启明",
+      "notes": "第一章拆解端侧推理跨越可用阈值的三大底层变量：混合量化精度、KV Cache 压缩与异构 NPU 调度。",
+      "content": {
+        "section_num": "01",
+        "eyebrow": "PART ONE  ·  THE INFLECTION POINT",
+        "title": "跨越端侧可用性拐点",
+        "subtitle": "以毫秒级首字延迟与 4-bit 内存墙突破，重新定义本地交互响应边界。",
+        "preview_points": [
+          "旗舰手机与轻薄本本地解码基准指标",
+          "三大工程瓶颈的模块化拆解与优先级",
+          "四层异构推理引擎架构与安全护栏"
+        ]
+      }
+    },
+    {
+      "slide_num": 3,
+      "archetype": "kpi_dashboard",
+      "theme": "dark",
+      "section": "01 · 基准指标",
+      "footnote": "注：指标为 7B/8B 级 INT4 量化模型在典型旗舰移动 SoC 上的工程目标基准区间。",
+      "speaker": "陈启明",
+      "notes": "判断端侧模型能否上线的硬标尺只有四个：首字延迟、持续解码速度、常驻内存占用与单轮推理能耗。",
+      "content": {
+        "eyebrow": "BENCHMARK TARGETS  ·  工程目标红线",
+        "title": "决定本地体验的四个硬指标",
+        "kpis": [
+          {
+            "delta": "▼ -62%",
+            "value": "280",
+            "unit": "ms",
+            "label": "首字响应延迟 TTFT",
+            "desc": "千字上下文预填充阶段压缩至无感停顿内"
+          },
+          {
+            "delta": "▲ 2.4x",
+            "value": "48",
+            "unit": "tok/s",
+            "label": "持续解码吞吐速率",
+            "desc": "超过人类阅读上限，支撑流式语音与多轮改写"
+          },
+          {
+            "delta": "▼ -55%",
+            "value": "3.6",
+            "unit": "GB",
+            "label": "峰值常驻内存占用",
+            "desc": "为前台应用与系统相机保留充足物理 RAM"
+          },
+          {
+            "delta": "▼ -41%",
+            "value": "1.8",
+            "unit": "W",
+            "label": "稳态持续推理功耗",
+            "desc": "杜绝连续对话五分钟后机身过热触发降频"
+          }
+        ],
+        "insight_title": "工程核心结论",
+        "insight_body": "单点算力峰值不再是瓶颈，内存带宽利用率与热节流控制决定了 80% 的真实终端手感。"
+      }
+    },
+    {
+      "slide_num": 4,
+      "archetype": "bento_grid",
+      "theme": "light",
+      "section": "01 · 三大突破",
+      "footnote": "注：严格聚焦三项决定性工程变量（1 主突破 + 2 协同支柱）。",
+      "speaker": "陈启明",
+      "notes": "本页聚焦三大关键技术变量：混合精度量化解决装得下，投机解码解决跑得快，系统级端云路由解决答得准。",
+      "content": {
+        "eyebrow": "CORE BREAKTHROUGHS  ·  三项关键引擎",
+        "title": "打通端侧推理的三大工程杠杆",
+        "cells": [
+          {
+            "span": "hero",
+            "accent": true,
+            "tag": "MEMORY WALL  ·  主突破",
+            "metric": "INT4",
+            "heading": "混合精度权重量化与激活保护",
+            "body": "敏感通道保留 FP16/INT8，其余压至 4-bit 分组量化，几乎无损将 8B 体积缩减七成，突破带宽瓶颈。"
+          },
+          {
+            "tag": "LATENCY  ·  协同 01",
+            "metric": "2.1x",
+            "heading": "草稿模型投机解码",
+            "body": "用 0.5B 超轻头并行猜测后续词元，主模型单次前向批量校验，无损倍增解码吞吐。"
+          },
+          {
+            "tag": "CACHE  ·  协同 02",
+            "metric": "-60%",
+            "heading": "KV Cache 分页与滑窗驱逐",
+            "body": "保留系统指令与高注意力锚点，动态压缩冗长历史对话缓存，防止长文 OOM。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 5,
+      "archetype": "layered_architecture",
+      "theme": "light",
+      "section": "01 · 参考架构",
+      "footnote": "架构抽象参考通用移动/PC 异构 AI 软件栈分层范式。",
+      "speaker": "陈启明",
+      "notes": "全栈分为四层：最上层是场景智能体接口，中间是路由与引擎运行时，底层是异构算子与硬件 NPU，右侧贯通隐私与温控护栏。",
+      "content": {
+        "eyebrow": "SYSTEM STACK  ·  四层异构栈",
+        "title": "2026 端侧大模型参考软件架构",
+        "layers": [
+          {
+            "name": "场景智能体层",
+            "subtitle": "意图理解与工具编排",
+            "modules": ["语音实时助手", "本地文档检索", "相册多模态", "系统设置代理"]
+          },
+          {
+            "name": "端云路由与记忆",
+            "subtitle": "复杂度与隐私分级",
+            "accent": true,
+            "modules": ["置信度路由器", "向量索引库", "端侧 RAG 缓存", "上下文压缩"]
+          },
+          {
+            "name": "统一推理运行时",
+            "subtitle": "跨芯片编译与调度",
+            "modules": ["投机解码引擎", "Paged KV", "LoRA 热插拔", "动态批处理"]
+          },
+          {
+            "name": "异构硬件底座",
+            "subtitle": "算力与功耗协同",
+            "modules": ["NPU 张量核", "GPU 着色器", "CPU 标量核", "统一内存总线"]
+          }
+        ],
+        "side_pillar": {
+          "title": "全链路\n安全护栏",
+          "items": ["硬件级可信区隔离", "本地数据零上传", "热功耗闭环限频", "端侧内容合规滤网"]
+        }
+      }
+    },
+    {
+      "slide_num": 6,
+      "archetype": "fan_overview",
+      "theme": "dark",
+      "section": "01 · 负载演进",
+      "footnote": "接力展示：下一页将放大分析端云协同与推理吞吐曲线。",
+      "speaker": "陈启明",
+      "notes": "接下来用折扇卡片串起端侧智能落地的四个核心场景：离线摘要、实时翻译、个人知识库与设备操控。",
+      "content": {
+        "eyebrow": "WORKLOAD MAP  ·  四类核心负载",
+        "art_title": "端侧智能四大主战场",
+        "ghost_word": "端侧",
+        "lead": "并非所有任务都适合搬回终端。真正具备压倒性优势的场景，同时满足高隐私敏感、低延迟强交互与短上下文高频触发三项特征。",
+        "fans": [
+          { "label": "离线会议与通话纪要" },
+          { "label": "零延迟多语种实时同传" },
+          { "label": "个人全库语义检索" },
+          { "label": "跨应用系统指令操控" }
+        ]
+      }
+    },
+    {
+      "slide_num": 7,
+      "archetype": "fan_chart_relay",
+      "theme": "dark",
+      "section": "01 · 吞吐曲线",
+      "footnote": "注：曲线为 2023–2026 端侧 4-bit 量化解码吞吐 vs 人类阅读速度示范趋势。",
+      "speaker": "陈启明",
+      "notes": "请看折扇拉正后的趋势对照：当本地解码速度稳定越过 25 token/s 这条阅读线后，用户对端云边界的感知将发生根本逆转。",
+      "content": {
+        "eyebrow": "THROUGHPUT CROSSOVER  ·  体验拐点",
+        "title": "端侧解码速度全面超越人类阅读速率",
+        "active_fan_index": 1,
+        "fans": [
+          { "label": "离线会议与通话纪要" },
+          { "label": "零延迟多语种实时同传" },
+          { "label": "个人全库语义检索" },
+          { "label": "跨应用系统指令操控" }
+        ],
+        "chart": {
+          "kicker": "TOKENS / SECOND",
+          "title": "典型旗舰终端 7B/8B 解码速率演进",
+          "unit": "",
+          "x_labels": ["2023", "2024Q1", "2024Q4", "2025Q2", "2025Q4", "2026"],
+          "series_a_name": "端侧 INT4 解码速率",
+          "series_a": [8, 15, 24, 33, 41, 48],
+          "series_b_name": "人类流畅阅读基线",
+          "series_b": [20, 20, 20, 20, 20, 20],
+          "cross_idx": 1.6,
+          "highlight_label": "体验临界点"
+        },
+        "takeaway": "2024 年底起端侧持续解码已越过阅读舒适线；工程重心从“能不能跑起来”彻底转向“长会话不降频、高并发不抢内存”。"
+      }
+    },
+    {
+      "slide_num": 8,
+      "archetype": "section_hero",
+      "theme": "hero",
+      "section": "02 · 工程落地与飞轮",
+      "footnote": "第二篇章：如何把量化、评测与端云协同跑成工业化流水线。",
+      "speaker": "陈启明",
+      "notes": "第二章给出可执行的工程交付流水线：从数据蒸馏、量化校准到真机热稳态压测，构建持续进化的产品飞轮。",
+      "content": {
+        "section_num": "02",
+        "eyebrow": "PART TWO  ·  PRODUCTION PIPELINE",
+        "title": "工业化交付与闭环飞轮",
+        "subtitle": "告别一次性 Demo 调参，建立覆盖精度、时延、功耗与端云路由的自动化门禁。",
+        "preview_points": [
+          "五步端侧模型编译与真机准出流水线",
+          "四类部署方案原生三线表横向评测",
+          "数据隐私闭环驱动的端侧体验飞轮"
+        ]
+      }
+    },
+    {
+      "slide_num": 9,
+      "archetype": "process_chevron",
+      "theme": "light",
+      "section": "02 · 交付流水线",
+      "footnote": "每一步均设自动化 CI 回归阈值，防止精度悄悄回退。",
+      "speaker": "陈启明",
+      "notes": "一条成熟的端侧交付流水线必须包含五道关卡：任务蒸馏、量化感知微调、图编译算子融合、热稳态真机回放以及灰度端云路由。",
+      "content": {
+        "eyebrow": "DELIVERY FLOW  ·  五步编译准出",
+        "title": "端侧模型从训练到量产的五道关卡",
+        "subtitle": "全链路自动化 CI 评测门禁，确保每次权重更新可量化、可回滚",
+        "steps": [
+          {
+            "num": "01",
+            "title": "领域蒸馏",
+            "body": "用云端强模型构造高密指令集，裁剪无关知识压缩基座。",
+            "output_tag": "对齐任务集"
+          },
+          {
+            "num": "02",
+            "title": "量化校准",
+            "body": "结合激活分布敏感度实施混合 4/8-bit 校准与短周期微调。",
+            "output_tag": "误差 < 1.5%"
+          },
+          {
+            "num": "03",
+            "title": "算子融合",
+            "body": "针对目标 NPU 指令集融合 Attention 与 RMSNorm 降低访存。",
+            "output_tag": "计算图固化"
+          },
+          {
+            "num": "04",
+            "title": "热态压测",
+            "body": "连续 30 分钟多轮对话测试温升、帧率抖动与峰值内存。",
+            "output_tag": "无降频准出"
+          },
+          {
+            "num": "05",
+            "title": "灰度路由",
+            "body": "依置信度阈值动态分流复杂任务至云端，按周热更新适配器。",
+            "output_tag": "线上闭环"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 10,
+      "archetype": "data_table_clean",
+      "theme": "light",
+      "section": "02 · 方案对照",
+      "footnote": "注：表中数据为典型终端工程选型对比（示范区间口径）。",
+      "speaker": "陈启明",
+      "notes": "没有一种方案通吃全部硬件。通过极简三线表可以看到：云端重推理、端侧 INT4 与端云混合路由各自承担最擅长的象限。",
+      "content": {
+        "eyebrow": "DEPLOYMENT MATRIX  ·  四方案对比",
+        "title": "主流大模型部署架构工程维度对比",
+        "headers": ["评估维度", "纯云端 API", "端侧 FP16", "端侧 INT4", "混合路由架构"],
+        "rows": [
+          ["首字延迟 (TTFT)", "450–900 ms", "650–1200 ms", "240–320 ms", "260–420 ms"],
+          ["内存占用", "0 GB (远程)", "14–16 GB", "3.2–4.0 GB", "3.6 GB + 云弹性"],
+          ["离线可用性", "不可用", "完全离线", "完全离线", "高频任务离线"],
+          ["隐私暴露面", "全量上云", "本地零上传", "本地零上传", "敏感字段本地锁"],
+          ["复杂推理上限", "最高", "受限", "中等", "接近纯云端"]
+        ],
+        "highlight_col": 4,
+        "takeaway": "混合路由架构以 3.6GB 本地内存承接约 70%–80% 高频短请求，同时把长链推理与实时搜索无缝交给云端。"
+      }
+    },
+    {
+      "slide_num": 11,
+      "archetype": "big_statement",
+      "theme": "dark",
+      "section": "02 · 架构判断",
+      "footnote": "系统工程视角的端云分工原则。",
+      "speaker": "陈启明",
+      "notes": "未来不存在纯粹的端侧或纯粹的云端，只有以用户隐私和延迟预算为界线的动态算力协作。",
+      "content": {
+        "eyebrow": "ARCHITECTURAL THESIS  ·  核心判断",
+        "statement": "端侧负责**即时与私密**，云端负责**博学与纵深**，路由层决定产品真正的智商上限。",
+        "attribution": "2026 端侧大模型工程化架构共识"
+      }
+    },
+    {
+      "slide_num": 12,
+      "archetype": "cycle_flywheel",
+      "theme": "light",
+      "section": "02 · 增长飞轮",
+      "footnote": "所有反馈样本须经脱敏与本地授权后用于适配器迭代。",
+      "speaker": "陈启明",
+      "notes": "工程化落地最终要形成正反馈飞轮：低延迟带来高频使用，高频使用沉淀本地个性化偏好，从而让系统越用越顺手。",
+      "content": {
+        "eyebrow": "PRODUCT FLYWHEEL  ·  闭环引擎",
+        "title": "端侧智能的长期壁垒飞轮",
+        "center_title": "本地智能",
+        "center_sub": "越用越懂你",
+        "nodes": [
+          {
+            "title": "极速离线响应",
+            "desc": "高频微指令零等待触发，拉高日常呼出意愿。"
+          },
+          {
+            "title": "高频场景渗透",
+            "desc": "从聊天框下沉至输入法、通知摘要与系统设置。"
+          },
+          {
+            "title": "私密偏好沉淀",
+            "desc": "仅在设备安全区内索引日程、文档与写作习惯。"
+          },
+          {
+            "title": "轻量化热迭代",
+            "desc": "按周下发几十 MB 级 LoRA 补丁精准修复长尾。"
+          }
+        ],
+        "leverage_points": [
+          {
+            "title": "降低单次呼出摩擦",
+            "body": "把响应链路从“打开 App 粘贴提问”缩短为系统级一次手势。"
+          },
+          {
+            "title": "守住本地隐私信任",
+            "body": "明确可视化“本地完成”标识，消除用户授权深层数据的顾虑。"
+          },
+          {
+            "title": "解耦基座与插件",
+            "body": "基座半年一更保稳定，业务 LoRA 双周灰度保敏捷体验。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 13,
+      "archetype": "summary_takeaways",
+      "theme": "light",
+      "section": "结语 · 行动路线",
+      "footnote": "面向研发团队的三季度落地清单。",
+      "speaker": "陈启明",
+      "notes": "最后收敛为三条可直接立项的行动建议，下周即可从基准压测和路由器原型启动。",
+      "content": {
+        "eyebrow": "ACTION PLAN  ·  核心结论",
+        "title": "2026 端侧工程落地三项优先动作",
+        "takeaways": [
+          {
+            "num": "01",
+            "heading": "锁死四维真机红线替代跑分",
+            "body": "将 TTFT≤300ms、解码≥40 tok/s、内存≤4GB、稳态功耗≤2W 写入发布门禁。"
+          },
+          {
+            "num": "02",
+            "heading": "先建端云置信度路由再扩模型",
+            "body": "用小型路由分类器分流 75% 轻量指令，立竿见影降低云端推理账单与等待感。"
+          },
+          {
+            "num": "03",
+            "heading": "以 LoRA 插件机制维持敏捷演进",
+            "body": "冻结通用基座避免反复端侧重新编译，用轻量适配器承载垂直场景快速更新。"
+          }
+        ],
+        "cta_kicker": "NEXT QUARTER  ·  启动里程碑",
+        "cta_title": "30 天完成 POC 闭环",
+        "cta_body": "选取 3 个高频离线场景搭建 INT4 基线，跑通 30 分钟连续热态压测与首版灰度路由验证，交付可复现性能报告。",
+        "cta_meta": "EDGE AI LAB  ·  Q3 2026"
+      }
+    },
+    {
+      "slide_num": 14,
+      "archetype": "gif_ending",
+      "theme": "dark",
+      "section": "封底 · 致谢",
+      "footnote": "",
+      "speaker": "陈启明",
+      "notes": "感谢各位聆听，欢迎就量化方案、异构编译与路由评测进一步交流。",
+      "content": {
+        "eyebrow": "END OF KEYNOTE  ·  2026",
+        "hero_title": "让智能回归终端",
+        "subtitle": "感谢聆听，欢迎技术交流",
+        "credits_lines": ["陈启明 · 系统架构", "端侧智能架构实验室", "2026 年 5 月"],
+        "footer_line": "EDGE LLM ENGINEERING  ·  KEYNOTE REPORT  ·  2026"
+      }
+    }
+  ]
+}

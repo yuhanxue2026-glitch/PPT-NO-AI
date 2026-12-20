@@ -1,27 +1,84 @@
-# 60 个五段式智能抽签特效库（GIF 动态层 × 原生可编辑特效双轨分离）
+# 60 项五段式特效库（v2.0 原生四代转场 / Morph 魔法 / 桥接连招 × GIF 双轨表）
 
-> 数据源：`references/effects_60.json`（5 大叙事阶段 × 每段 12 项 = 60 项，零 RGB 错位，含 20 项艺术绘画美学）。
-> **双轨工程原则**：
-> - **GIF 动态层（6 项，`delivery="gif"`）**：纯氛围云雾、72 线太阳射线进度圈、弧形胶片滚轮、旋转黑胶角标、60fps 流光轨迹尾页、影视演职员表滚动鸣谢——由 Pillow 块级封装 `GIF89a` 置于底/角装饰位，Office 与 WPS 流畅循环不卡死，**绝不把正文烤死成图**。
-> - **PPT 原生特效与遮罩层（54 项，`delivery="native"`）**：多层波浪镂空纸雕、中式花窗景深框、渐变透明“图融于底”、柔光扇形光束追踪、`!!Morph`、滚动微距 `p:zoom`、对开拉帘 `p:split` 等——全部保留 **100% 原生可编辑文本框** 与 `<a:ea>` 中文字体锁定。
+> **单一数据源**：`references/effects_60.json`（5 阶段 × 12 项 = **60 项**；`native` 原生 **54 项**，`gif` 动图 **6 项**）。
+> **v2.0 核心升级**：彻底淘汰廉价弥散光斑（`08` / `14` 已标 `deprecated_aura` 并安全映射），将绝大多数视觉项与 **65 原生转场 / 24 AE Morph 魔法 / 5 零停顿桥接连招** 精确绑定（见 `transition_id` 列）。
 
-## 5 大叙事阶段 × 12 项特效池（由 Python 自动带护栏随机抽取，AI 0 Token 消耗）
+## ① 开场（`opening` · 12 项）
+| ID | v2.0 名称 | 类别 | `transition_id` | 交付 | WPS | 严肃 |
+|---|---|---|---|---|---|---|
+| `01-curtain-doors-split` | 对开巨门戏剧揭幕 | `transition` | `doors_vert` | native | ✓ | ✓ |
+| `02-cinematic-letterbox` | 电影黑场揭示切入 | `transition` | `reveal_blk_l` | native | ✓ | ✓ |
+| `03-brush-calligraphy-mask` | 东方行书笔触艺术字 | `material` | — | native | ✓ | ✓ |
+| `04-xuan-paper-fiber` | 宣纸纤维轻肌理底纹 | `material` | — | native | ✓ | ✓ |
+| `05-ink-wash-vignette` | 剧场天鹅绒大幕对开 | `transition` | `curtains` | native | ✓ | ✓ |
+| `06-fluid-mesh-gradient` | 有机流体大浪席卷（取代旧弥散光斑） | `morph_fx` | `morph_liquid_wave_sweep` | native | ✓ | ✓ |
+| `07-gold-foil-filigree` | 丝绸垂帘揭幕·左 | `transition` | `drape_l` | native | ✓ | ✓ |
+| `08-impressionist-bokeh` | 已停用旧版柔焦光斑·映射柔和揭示 | `deprecated_aura` | `reveal_r` | native | ✓ | × |
+| `09-celadon-mountain-ridge` | 水波纹涟漪中心扩散 | `transition` | `ripple_center` | native | ✓ | ✓ |
+| `10-museum-mat-frame` | 美术馆装裱展签画框 | `frame_accent` | — | native | ✓ | ✓ |
+| `51-layered-wave-papercut` | AE 色带两段零停顿桥接 | `cinema_bridge` | `bridge_ae_strips` | native | ✓ | ✓ |
+| `52-floating-cloud-mist-gif` | 轻柔云雾氛围动图 | `gif_accent` | — | gif | ✓ | ✓ |
 
-### ① 开场（`opening` · 12 项）
-- 原生：`01-curtain-doors-split` 对开帷幕、`02-cinematic-letterbox` 宽银幕遮幅、`03-brush-calligraphy-mask` 行书渐变、`04-xuan-paper-fiber` 宋代宣纸、`05-ink-wash-vignette` 水墨四隅晕染、`06-fluid-mesh-gradient` 莫兰迪流体、`07-gold-foil-filigree` 鎏金细线框、`08-impressionist-bokeh` 印象派柔焦、`09-celadon-mountain-ridge` 青绿山水、`10-museum-mat-frame` 美术馆画框、`51-layered-wave-papercut` **多层波浪曲线镂空纸雕**
-- GIF：`52-floating-cloud-mist-gif` **飘浮云雾水墨氛围动图**
+## ② 铺垫（`setup` · 12 项）
+| ID | v2.0 名称 | 类别 | `transition_id` | 交付 | WPS | 严肃 |
+|---|---|---|---|---|---|---|
+| `11-infinite-canvas-pan` | 无限画布横向平滑推镜 | `transition` | `pan_l` | native | ✓ | ✓ |
+| `12-progress-ribbon-sync` | 主色幕布跨页变形吞吐 | `morph_fx` | `morph_hero_panel_sweep` | native | ✓ | ✓ |
+| `13-film-noir-grain` | 暗房胶片微颗粒肌理 | `material` | — | native | ✓ | ✓ |
+| `14-watercolor-wash` | 已停用旧版水彩晕斑·映射丝绸垂帘 | `deprecated_aura` | `drape_r` | native | ✓ | × |
+| `15-gongbi-ruled-border` | 杂志单角翻页·左翻 | `transition` | `pageCurlSingle_l` | native | ✓ | ✓ |
+| `16-scroll-marquee-reel` | 双开书卷对翻 | `transition` | `pageCurlDouble` | native | ✓ | ✓ |
+| `17-torn-paper-collage` | 海报撕页揭贴 | `transition` | `peelOff_l` | native | ✓ | ✓ |
+| `18-bento-grid-mosaic` | Bento 核心格爆破全屏 | `morph_fx` | `morph_bento_explode` | native | ✓ | ✓ |
+| `19-accordion-expand-panel` | 手风琴抽屉横拉展开 | `morph_fx` | `morph_accordion_unfold` | native | × | ✓ |
+| `20-oil-canvas-weave` | 建筑亚麻布纹轻肌理 | `material` | — | native | ✓ | ✓ |
+| `53-chinese-lattice-window` | 3D 博物馆画廊巡展 | `transition` | `gallery_l` | native | ✓ | ✓ |
+| `54-gradient-fade-veil` | 电影柔和擦亮揭示 | `transition` | `reveal_l` | native | ✓ | ✓ |
 
-### ② 铺垫（`setup` · 12 项）
-- 原生：`11-infinite-canvas-pan` 横向推镜、`12-progress-ribbon-sync` 顶部进度丝带、`13-film-noir-grain` 胶片颗粒、`14-watercolor-wash` 水彩晕染、`15-gongbi-ruled-border` 工笔界画、`16-scroll-marquee-reel` 画卷舒展、`17-torn-paper-collage` 手撕宣纸、`18-bento-grid-mosaic` 便当盒、`19-accordion-expand-panel` 手风琴、`20-oil-canvas-weave` 油画亚麻纹、`53-chinese-lattice-window` **中式花窗多层景深画框**、`54-gradient-fade-veil` **渐变透明遮罩“图融于底”**
+## ③ 展开（`development` · 12 项）
+| ID | v2.0 名称 | 类别 | `transition_id` | 交付 | WPS | 严肃 |
+|---|---|---|---|---|---|---|
+| `21-frosted-glassmorphism` | 建筑景深百叶窗穿越 | `transition` | `window_vert` | native | ✓ | ✓ |
+| `22-origami-panel-fold` | AE 6条错峰色带拉幕 | `morph_fx` | `morph_venetian_strips` | native | ✓ | ✓ |
+| `23-polaroid-scatter-deal` | 拍立得飞牌派发散落 | `morph_fx` | `morph_polaroid_deal` | native | ✓ | ✓ |
+| `24-woodblock-print-frame` | 版画极细几何套框 | `frame_accent` | — | native | ✓ | ✓ |
+| `25-cinnabar-seal-accent` | 朱砂印章篆刻落款 | `frame_accent` | — | native | ✓ | ✓ |
+| `26-multi-layer-parallax` | 真·三景深视差推镜 | `morph_fx` | `morph_parallax_3layer` | native | × | ✓ |
+| `27-duotone-palette-shift` | 45° 斜切刀锋横扫转场 | `morph_fx` | `morph_diagonal_guillotine` | native | ✓ | ✓ |
+| `28-text-subject-interweave` | 镂空巨字镜头穿洞 | `morph_fx` | `morph_tunnel_text` | native | ✓ | ✓ |
+| `29-color-crop-magnifier` | 纪录片 Ken Burns 推拉摇移 | `morph_fx` | `morph_ken_burns_crop` | native | × | ✓ |
+| `30-phone-screen-scroll` | 工业流水线横向传送 | `transition` | `conveyor_l` | native | × | ✓ |
+| `55-sunburst-progress-gif` | 太阳射线放射进度圈动图 | `gif_accent` | — | gif | ✓ | ✓ |
+| `56-curved-filmstrip-gif` | 弧形电影胶片横向滚轮动图 | `gif_accent` | — | gif | ✓ | ✓ |
 
-### ③ 展开（`development` · 12 项）
-- 原生：`21-frosted-glassmorphism` 毛玻璃卡片、`22-origami-panel-fold` 折纸百叶、`23-polaroid-scatter-deal` 拍立得、`24-woodblock-print-frame` 木刻套框、`25-cinnabar-seal-accent` 朱砂角标、`26-multi-layer-parallax` 三景深视差、`27-duotone-palette-shift` 双色调、`28-text-subject-interweave` 主体压字、`29-color-crop-magnifier` 彩色放大镜、`30-phone-screen-scroll` 终端划屏
-- GIF：`55-sunburst-progress-gif` **太阳射线放射进度圈动图**、`56-curved-filmstrip-gif` **弧形电影胶片横向滚轮动图**
+## ④ 高潮（`climax` · 12 项）
+| ID | v2.0 名称 | 类别 | `transition_id` | 交付 | WPS | 严肃 |
+|---|---|---|---|---|---|---|
+| `31-dark-light-toggle` | 双扉几何对开拉幕 | `morph_fx` | `morph_split_curtain` | native | ✓ | ✓ |
+| `32-fan-card-relay` | 折扇扑克牌阵抽卡放大 | `morph_fx` | `morph_fan_relay` | native | ✓ | ✓ |
+| `33-moving-spotlight-veil` | 羽化聚光灯跨页漫游 | `morph_fx` | `morph_focus_spotlight` | native | ✓ | ✓ |
+| `34-camera-shutter-iris` | 6叶片单反光圈开合 | `morph_fx` | `morph_shutter_blades` | native | ✓ | ✓ |
+| `35-trigger-stage-deduction` | 错峰微浮入场时间轴 | `animation` | `anim_stagger_float` | native | ✓ | ✓ |
+| `36-dunhuang-mineral-halo` | 微风粒子吹散转场 | `transition` | `wind_l` | native | ✓ | ✓ |
+| `37-chiaroscuro-spotlight` | 圆形虹膜爆破穿梭 | `morph_fx` | `morph_iris_portal` | native | ✓ | ✓ |
+| `38-bang-morph-pair` | !! 双叹号对象级平滑切换 | `transition` | `morph_object` | native | × | ✓ |
+| `39-zoom-into-detail` | Prezi 无限画布突入 | `morph_fx` | `morph_infinite_zoom_in` | native | ✓ | ✓ |
+| `40-3d-flip-card` | 真 3D 透视卡片翻面 | `morph_fx` | `morph_3d_card_flip` | native | × | ✓ |
+| `57-letter-o-spotlight-beam` | 单反快门闭开两段桥接 | `cinema_bridge` | `bridge_shutter_snap` | native | ✓ | ✓ |
+| `58-rotating-vinyl-disc-gif` | 极简黑胶圆盘自转动图 | `gif_accent` | — | gif | ✓ | × |
 
-### ④ 高潮（`climax` · 12 项）
-- 原生：`31-dark-light-toggle` 昼夜开关、`32-fan-card-relay` 折扇接力、`33-moving-spotlight-veil` 羽化聚光灯、`34-camera-shutter-iris` 8叶片光圈、`35-trigger-stage-deduction` 触发器推演、`36-dunhuang-mineral-halo` 敦煌岩彩光环、`37-chiaroscuro-spotlight` 伦勃朗明暗、`38-bang-morph-pair` `!!`跨形追踪、`39-zoom-into-detail` 缩放突入、`40-3d-flip-card` 3D翻牌、`57-letter-o-spotlight-beam` **柔光扇形光束聚光灯追踪**
-- GIF：`58-rotating-vinyl-disc-gif` **极简黑胶圆盘连续自转动图**
-
-### ⑤ 结尾（`ending` · 12 项）
-- 原生：`42-ink-calligraphy-seal` 墨韵朱砂印、`43-morph-number-counter` KPI滚动定格、`44-3d-model-turntable` 3D模型环绕、`45-double-exposure-silhouette` 双重曝光、`46-ink-splash-expand` 水墨飞溅、`47-word-fragment-assemble` 拆字聚合、`48-video-in-text-knockout` 镂空文字、`49-typewriter-char-reveal` 打字机、`50-hud-radar-scanline` 精密四角标尺、`60-scroll-zoom-reveal` **滚动微距推进原生转场 (`p:zoom`)**
-- GIF：`41-gif-luminous-finale` 60fps 流光轨迹片尾、`59-rolling-credits-gif` **影视演职员表滚动鸣谢动图**
+## ⑤ 结尾（`ending` · 12 项）
+| ID | v2.0 名称 | 类别 | `transition_id` | 交付 | WPS | 严肃 |
+|---|---|---|---|---|---|---|
+| `41-gif-luminous-finale` | 60fps 循环发光轨迹片尾 | `gif_accent` | — | gif | ✓ | ✓ |
+| `42-ink-calligraphy-seal` | 墨韵落款朱砂印收束 | `frame_accent` | — | native | ✓ | ✓ |
+| `43-morph-number-counter` | 220pt 巨型章节号飞檐归位 | `morph_fx` | `morph_giant_num_dock` | native | ✓ | ✓ |
+| `44-3d-model-turntable` | 3D 展台斜角迎面摆正 | `morph_fx` | `morph_3d_tilt_stage` | native | × | ✓ |
+| `45-double-exposure-silhouette` | 3D 动态内容立方体旋切 | `transition` | `prism_content_l` | native | ✓ | ✓ |
+| `46-ink-splash-expand` | 典雅微旋缩放收束 | `transition` | `prestige` | native | ✓ | ✓ |
+| `47-word-fragment-assemble` | 词组重组平滑切换 | `morph_fx` | `morph_kinetic_word` | native | × | ✓ |
+| `48-video-in-text-knockout` | 穿字镂空两段式桥接 | `cinema_bridge` | `bridge_tunnel_dive` | native | ✓ | ✓ |
+| `49-typewriter-char-reveal` | 东方汉字拆字聚合 | `morph_fx` | `morph_kinetic_char` | native | ✓ | ✓ |
+| `50-hud-radar-scanline` | 几何拓扑变形魔术 | `morph_fx` | `morph_shape_alchemy` | native | ✓ | ✓ |
+| `59-rolling-credits-gif` | 影视演职员表滚动鸣谢动图 | `gif_accent` | — | gif | ✓ | ✓ |
+| `60-scroll-zoom-reveal` | 3D 景深穿梭推进 | `transition` | `flythrough_in` | native | ✓ | ✓ |

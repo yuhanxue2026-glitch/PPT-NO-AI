@@ -26,6 +26,20 @@ function Group-ByPrefix($slide, [string]$prefix, [string]$groupName) {
   return $grp
 }
 
+function Test-IsBridgeSlide($slide) {
+  try {
+    if ($slide.HasNotesPage -eq -1) {
+      foreach ($sh in $slide.NotesPage.Shapes) {
+        if ($sh.HasTextFrame -eq -1 -and $sh.TextFrame.HasText -eq -1) {
+          $nt = $sh.TextFrame.TextRange.Text
+          if ($nt -and $nt.Contains("[AUTO_BRIDGE]")) { return $true }
+        }
+      }
+    }
+  } catch {}
+  return $false
+}
+
 function Collect-TextBounds($shapes, [int]$sidx, [string]$pfx, [ref]$list) {
   foreach ($sh in $shapes) {
     if ($sh.Type -eq 6) {
@@ -66,7 +80,7 @@ try {
     $pres = $ppt.Presentations.Open($PptxPath, 0, 0, 0)
     $modified = $false
 
-    # Inject clean grouped timeline animation on any slide containing p14_s0_* layers
+    # Inject clean grouped timeline animation on any slide containing p14_s1_* layers
     for ($i = 1; $i -le $pres.Slides.Count; $i++) {
       $sl = $pres.Slides.Item($i)
       $hasSeq = $false
@@ -103,12 +117,19 @@ try {
 
     for ($i = 1; $i -le $pres.Slides.Count; $i++) {
       $sl = $pres.Slides.Item($i)
-      Collect-TextBounds $sl.Shapes $i "" ([ref]$bounds)
+      $isBridge = Test-IsBridgeSlide $sl
+      if (-not $isBridge) {
+        Collect-TextBounds $sl.Shapes $i "" ([ref]$bounds)
+      }
+      $sst = $sl.SlideShowTransition
       $slideStats.Add([PSCustomObject]@{
         slide = $i
-        transition_effect = [int]$sl.SlideShowTransition.EntryEffect
-        duration_sec = [Math]::Round([double]$sl.SlideShowTransition.Duration, 2)
+        transition_effect = [int]$sst.EntryEffect
+        duration_sec = [Math]::Round([double]$sst.Duration, 2)
         animations = [int]$sl.TimeLine.MainSequence.Count
+        advance_on_time = ($sst.AdvanceOnTime -eq -1)
+        advance_time_sec = [Math]::Round([double]$sst.AdvanceTime, 2)
+        is_bridge = [bool]$isBridge
       }) | Out-Null
       if ($RenderDir) {
         $pngPath = Join-Path $RenderDir ("slide_{0:D2}.png" -f $i)
@@ -118,10 +139,12 @@ try {
 
     $overflows = @($bounds | Where-Object { $_.overflow_w -or $_.overflow_h })
     $tightList = @($bounds | Where-Object { $_.tight })
+    $bridgeCount = @($slideStats | Where-Object { $_.is_bridge }).Count
     $report = [PSCustomObject]@{
       engine = "powerpoint_com"
       ppt_version = ($ppt.Version + " Build " + $ppt.Build)
       slide_count = $pres.Slides.Count
+      bridge_count = $bridgeCount
       overflow_count = $overflows.Count
       tight_count = $tightList.Count
       overflows = $overflows
@@ -132,7 +155,7 @@ try {
     if ($OutJson) {
       [System.IO.File]::WriteAllText($OutJson, $json, [System.Text.Encoding]::UTF8)
     }
-    Write-Output ("COM_AUDIT_OK slides=" + $pres.Slides.Count + " overflows=" + $overflows.Count)
+    Write-Output ("COM_AUDIT_OK slides=" + $pres.Slides.Count + " bridges=" + $bridgeCount + " overflows=" + $overflows.Count)
   }
   elseif ($Mode -eq "export-pdf") {
     $pres = $ppt.Presentations.Open($PptxPath, -1, 0, 0)
@@ -145,12 +168,22 @@ try {
     $pres = $ppt.Presentations.Open($tmp, 0, 0, 0)
     for ($i = 1; $i -le $pres.Slides.Count; $i++) {
       $sl = $pres.Slides.Item($i)
-      $sl.SlideShowTransition.AdvanceOnTime = -1
+      $isBridge = Test-IsBridgeSlide $sl
+      $sst = $sl.SlideShowTransition
+      if ($isBridge) {
+        # Preserve zero-pause cinema bridge auto-advance timing (do NOT overwrite with 3.2s!)
+        $sst.AdvanceOnTime = -1
+        if ([double]$sst.AdvanceTime -gt 0.05) {
+          $sst.AdvanceTime = [single]0.0
+        }
+        continue
+      }
+      $sst.AdvanceOnTime = -1
       $hasAutoSeq = ($sl.TimeLine.MainSequence.Count -ge 2)
-      $sl.SlideShowTransition.AdvanceTime = if ($hasAutoSeq) { [single]8.5 } else { [single]3.2 }
-      if ($hasAutoSeq) {
+      $sst.AdvanceTime = if ($hasAutoSeq) { [single]4.8 } else { [single]3.2 }
+      if ($hasAutoSeq -and $sl.TimeLine.MainSequence.Item(1).Timing.TriggerType -eq 1) {
         $sl.TimeLine.MainSequence.Item(1).Timing.TriggerType = 2 # WithPrevious
-        $sl.TimeLine.MainSequence.Item(1).Timing.TriggerDelayTime = 0.9
+        $sl.TimeLine.MainSequence.Item(1).Timing.TriggerDelayTime = 0.6
       }
     }
     $pres.Save()

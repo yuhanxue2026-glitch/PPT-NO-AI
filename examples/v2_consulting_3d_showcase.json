@@ -1,0 +1,495 @@
+{
+  "deck_title": "全球新能源出海战略复盘与 2026–2030 破局路径",
+  "template_id": "16-basel-klein-blue",
+  "style_family": "swiss-modernism",
+  "chrome_style": "swiss_index",
+  "transition_preset": "spatial_3d_stage",
+  "palette_rhythm": "editorial_wave",
+  "anim_mode": "stagger",
+  "target_player": "office",
+  "register": "cn-biz-consulting",
+  "slides": [
+    {
+      "slide_num": 1,
+      "archetype": "cover_cutout",
+      "theme": "light",
+      "section": "封面 · 战略报告",
+      "footnote": "全球出行与能源战略研究组 · 2026 董事会专题版",
+      "speaker": "周明远",
+      "notes": "各位董事、合伙人好。今天复盘中国新能源车企出海的阶段性成绩，并给出 2026 至 2030 年跨越贸易壁垒的本地化破局路线。",
+      "content": {
+        "eyebrow": "GLOBAL EV STRATEGY  ·  2026–2030",
+        "hero_title": "新能源出海破局",
+        "subtitle": "从整车贸易输出走向全球本地化生态扎根",
+        "tagline": "全球区域格局研判、关税韧性测算与五年落地路线图  ·  周明远  ·  2026.05",
+        "seal_text": "战略复盘"
+      }
+    },
+    {
+      "slide_num": 2,
+      "archetype": "section_hero",
+      "theme": "hero",
+      "section": "01 · 宏观复盘与格局",
+      "footnote": "[1] IEA Global EV Outlook 2024  [2] 中国汽车工业协会年度统计.",
+      "speaker": "周明远",
+      "notes": "第一部分基于公开行业统计复盘出口量级跃迁，并用区域排行与战略象限锁定未来五年的主力战区。",
+      "content": {
+        "section_num": "01",
+        "eyebrow": "PART ONE  ·  MARKET RECAP",
+        "title": "全球格局与贸易变局",
+        "subtitle": "出海红利正从单纯成本与产品力领先，转向供应链属地化与合规能力的综合较量。",
+        "preview_points": [
+          "出口量级跨越与阶段特征前后对照",
+          "四大核心海外战区增长与壁垒评估",
+          "从贸易出口到区域合资的范式升级"
+        ]
+      }
+    },
+    {
+      "slide_num": 3,
+      "archetype": "split_compare",
+      "theme": "light",
+      "section": "01 · 阶段跨越",
+      "footnote": "[2] 中国汽车工业协会公开数据  [3] 海关总署汽车出口统计口径.",
+      "speaker": "周明远",
+      "notes": "过去四年实现了从百万级起步到全球头部出口国的跃迁，但 2026 年起必须直面欧洲反补贴税与北美准入限制。",
+      "content": {
+        "eyebrow": "EXECUTIVE SUMMARY  ·  阶段跃迁",
+        "art_title": "出海拐点",
+        "heading": "贸易红利见顶：\n本地化成为第二增长曲线",
+        "lead": "依托全链条三电成本优势，中国新能源整车完成全球渗透第一阶段；下一阶段核心胜负手在于属地制造、售后网络与碳足迹合规 [1][2]。",
+        "kpis": [
+          {
+            "value": "491",
+            "unit": "万辆",
+            "label": "2023 中国汽车总出口规模 [2]"
+          },
+          {
+            "value": "120",
+            "unit": "万辆",
+            "label": "同期新能源汽车出口量 [2]"
+          }
+        ],
+        "caption_before": "2021 整车贸易与散单出口",
+        "caption_after": "2026 属地工厂与生态运营"
+      }
+    },
+    {
+      "slide_num": 4,
+      "archetype": "bar_ranking_chart",
+      "theme": "light",
+      "section": "01 · 区域潜力",
+      "footnote": "注：指数为综合市场容量、电动化增速与准入友好度的咨询示范评分（满分 100）。",
+      "speaker": "周明远",
+      "notes": "把各区域市场放进统一评估尺：东南亚和中东兼顾高成长与较友好关税，拉美成长快但需重本地售后，欧洲高毛利但合规壁垒陡增。",
+      "content": {
+        "eyebrow": "REGIONAL ATTRACTIVENESS  ·  区域优先级",
+        "title": "六大海外区域综合战略吸引力评分",
+        "chart": {
+          "unit": "分",
+          "title": "综合吸引力指数（示范评分）",
+          "items": [
+            { "label": "东南亚 (东盟)", "value": 89, "highlight": true },
+            { "label": "拉美核心国", "value": 82 },
+            { "label": "中东海湾地区", "value": 78 },
+            { "label": "欧洲 (需建厂)", "value": 74 },
+            { "label": "澳新成熟市场", "value": 68 },
+            { "label": "北美市场", "value": 36 }
+          ]
+        },
+        "hero_stat": {
+          "value": "Top 3",
+          "label": "新兴市场承接 2026–2028 首波产能放量"
+        },
+        "takeaways": [
+          {
+            "title": "东盟率先建链",
+            "body": "右舵产能枢纽叠加区域免税协定，适合作为出海首个全链样板。"
+          },
+          {
+            "title": "欧洲以产换市",
+            "body": "高客单价支撑本地组装与电池合资，对冲关税与碳壁垒压力。"
+          },
+          {
+            "title": "北美审慎观望",
+            "body": "现阶段严控直接重资产投入，保留技术授权与供应链弹性。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 5,
+      "archetype": "quadrant_matrix",
+      "theme": "light",
+      "section": "01 · 战区矩阵",
+      "footnote": "[4] 欧盟《新电池法》(EU) 2023/1542 及区域准入规则整理.",
+      "speaker": "周明远",
+      "notes": "用政策友好度与单车盈利潜力构建 2×2 决策矩阵，明确四类市场对应截然不同的资本配置与进入节奏。",
+      "content": {
+        "eyebrow": "PORTFOLIO MATRIX  ·  2×2 选址策略",
+        "title": "区域市场进入策略与资源倾斜矩阵",
+        "x_axis_low": "政策摩擦高",
+        "x_axis_high": "准入政策友好",
+        "y_axis_low": "单车毛利承压",
+        "y_axis_high": "单车毛利丰厚",
+        "quadrants": [
+          {
+            "name": "本地化攻坚区",
+            "tag": "以产换市",
+            "items": ["西欧、英国", "推进 CKD 及本地合资", "前置完成电池碳足迹"]
+          },
+          {
+            "name": "战略主攻区",
+            "tag": "重仓深耕",
+            "highlight": true,
+            "items": ["泰国、印尼、阿联酋", "布局区域整车母厂", "同步补能与金融服务"]
+          },
+          {
+            "name": "期权观察区",
+            "tag": "严控敞口",
+            "items": ["北美高壁垒市场", "避免重资产盲目抢滩", "聚焦技术授权选项"]
+          },
+          {
+            "name": "现金流拓展区",
+            "tag": "敏捷放量",
+            "items": ["巴西、墨西哥、澳新", "总代协同快速铺渠", "重点建设配件中心库"]
+          }
+        ],
+        "summary_title": "双轨配置原则",
+        "summary_body": "将 60% 资本投向右上“战略主攻区”形成稳定盈利底盘，30% 投向欧洲合规与属地工厂以锁定品牌高地，其余保留弹性期权。"
+      }
+    },
+    {
+      "slide_num": 6,
+      "archetype": "versus_matrix",
+      "theme": "dark",
+      "section": "01 · 模式重塑",
+      "footnote": "基于跨国车企全球化周期与行业研究综合提炼。",
+      "speaker": "周明远",
+      "notes": "单纯卖车出去只能赚取一次性硬件差价；真正的全球品牌必须把供应链、二手残值体系和能源服务一起落地。",
+      "content": {
+        "eyebrow": "BUSINESS MODEL  ·  出海代际差",
+        "title": "贸易型出海与生态型扎根的本质差异",
+        "left_title": "1.0 整车贸易模式",
+        "left_badge": "易受关税冲击",
+        "right_title": "2.0 本地生态模式",
+        "right_badge": "高壁垒护城河",
+        "center_label": "→",
+        "left_items": [
+          {
+            "title": "国内制造单向发运",
+            "desc": "高度暴露于海运运价波动与目的国突发关税调整。"
+          },
+          {
+            "title": "总代卖车重销售轻售后",
+            "desc": "备件周转周期长，维修等待拖累品牌口碑与保值率。"
+          },
+          {
+            "title": "价格战换取短期销量",
+            "desc": "缺少金融租赁与残值托底，易触发当地渠道反噬。"
+          }
+        ],
+        "right_items": [
+          {
+            "title": "区域 SKD/CKD 与供应链伴随",
+            "desc": "核心三电与线束集群协同出海，消化属地化率要求。"
+          },
+          {
+            "title": "直营标杆叠加本地中心库",
+            "desc": "建立 48 小时常用件直达承诺，筑牢口碑复购基座。"
+          },
+          {
+            "title": "车-桩-金融-回收全周期",
+            "desc": "打通融资租赁与电池溯源回收，稳定终端二手车残值。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 7,
+      "archetype": "wave_bridge",
+      "theme": "dark",
+      "section": "承转 · 破局之道",
+      "footnote": "从“看清格局”转向“算清账目与排定执行节奏”。",
+      "speaker": "周明远",
+      "notes": "格局已经清晰：贸易窗口收窄不是终局，而是逼出真正跨国车企的成人礼。接下来进入第二部分，拆解财务模式与五年执行路径。",
+      "content": {
+        "split_style": "diagonal",
+        "wave_side": "right",
+        "left_eyebrow": "RETROSPECTIVE  ·  前半程结论",
+        "art_title": "格局重塑",
+        "left_heading": "单一成本领先已不足以穿越周期",
+        "left_body": "关税壁垒、碳足迹审计与本地用工合规，正在快速抹平纯整车进口的价格差。谁先完成本地化组织重构，谁就握有定价权。",
+        "right_eyebrow": "NEXT CHAPTER  ·  下半程聚焦",
+        "right_title": "五年破局路径",
+        "right_body": "横向比较三种建厂模式、拆解四大核心动作，并以里程碑表盘锁定 2026–2030 年度验收目标。"
+      }
+    },
+    {
+      "slide_num": 8,
+      "archetype": "section_hero",
+      "theme": "hero",
+      "section": "02 · 落地路径与里程碑",
+      "footnote": "第二篇章：资产配置、合规建设与 2026–2030 分阶段执行表盘。",
+      "speaker": "周明远",
+      "notes": "第二部分直接给出可执行蓝图：什么时候选散件组装，什么时候重资产合资，以及每年关键的财务与运营考核指标。",
+      "content": {
+        "section_num": "02",
+        "eyebrow": "PART TWO  ·  EXECUTION ROADMAP",
+        "title": "本地化破局与五年路径",
+        "subtitle": "以轻重结合的产能梯队对冲地缘不确定性，稳步实现海外盈利自循环。",
+        "preview_points": [
+          "三种出海制造模式资本开支与回本对比",
+          "四步落地闭环与合规碳账本建设",
+          "2026–2030 四阶段里程碑动态推演"
+        ]
+      }
+    },
+    {
+      "slide_num": 9,
+      "archetype": "data_table_clean",
+      "theme": "light",
+      "section": "02 · 产能对比",
+      "footnote": "注：各项数值为跨国整车制造项目典型行业对比示范区间。",
+      "speaker": "周明远",
+      "notes": "建厂并非只有一条路。面对销量尚未明朗的市场先做 SKD 试水，销量跨过 5 万辆再推进 CKD 与深度合资，能显著平滑资本风险。",
+      "content": {
+        "eyebrow": "MANUFACTURING OPTIONS  ·  模式对比",
+        "title": "三类海外制造模式核心指标对比",
+        "headers": ["对比指标", "整车直接出口", "SKD/CKD 组装", "合资本地工厂", "全资绿地工厂"],
+        "rows": [
+          ["初始资本开支", "极低", "1–3 亿元", "10–25 亿元", "35–60 亿元"],
+          ["投产建设周期", "即时", "6–12 个月", "18–24 个月", "28–36 个月"],
+          ["关税与壁垒对冲", "弱", "中等", "强", "极强"],
+          ["本地供应链要求", "无", "低 (15%–30%)", "中高 (40%–60%)", "高 (65%+)"],
+          ["盈亏平衡销量", "无刚性", "约 2–3 万辆/年", "约 6–8 万辆/年", "约 12–15 万辆/年"]
+        ],
+        "highlight_col": 3,
+        "takeaway": "推荐采取“出口探路 → CKD 稳量 → 合资建厂”三级跳，把单城年销 6 万辆作为重资产落地的财务硬闸门。"
+      }
+    },
+    {
+      "slide_num": 10,
+      "archetype": "process_chevron",
+      "theme": "light",
+      "section": "02 · 落地步骤",
+      "footnote": "全链路同步嵌入欧盟碳足迹与当地数据合规审核。",
+      "speaker": "周明远",
+      "notes": "四个关键阶段环环相扣：前期重准入与合规前置，中期重渠道服务与备件，后期完成本地研发与资金池闭环。",
+      "content": {
+        "eyebrow": "OPERATING PLAYBOOK  ·  四步实施",
+        "title": "单国市场从进入至盈利的四步法",
+        "subtitle": "严控首年亏损敞口，确保每个战区在 24–36 个月内实现运营现金流转正",
+        "steps": [
+          {
+            "num": "01",
+            "title": "合规先行",
+            "body": "完成型式认证、电池碳护照预审及本地数据存储架构部署。",
+            "output_tag": "准入清单清零"
+          },
+          {
+            "num": "02",
+            "title": "渠道立标",
+            "body": "落地旗舰直营店与区域备件中心库，签约头部经销商伙伴。",
+            "output_tag": "48h 备件直达"
+          },
+          {
+            "num": "03",
+            "title": "制造扎根",
+            "body": "依销量阶梯导入 CKD 与关键零部件伴随布局，降低综合关税。",
+            "output_tag": "属地化率 >45%"
+          },
+          {
+            "num": "04",
+            "title": "生态复利",
+            "body": "接入本地消费金融、家充服务及二手残值回购，做高客户终值。",
+            "output_tag": "现金流转正"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 11,
+      "archetype": "kpi_dashboard",
+      "theme": "dark",
+      "section": "02 · 2030 目标",
+      "footnote": "注：2030 目标值为本战略规划示范测算指标，按董事会年度滚动作动态校准。",
+      "speaker": "周明远",
+      "notes": "设定清晰可衡量的北极星指标：到 2030 年海外销量占比、本地化生产比例与毛利韧性缺一不可。",
+      "content": {
+        "eyebrow": "2030 NORTH STAR  ·  核心目标值",
+        "title": "五年出海转型的三项核心财务锚点",
+        "kpis": [
+          {
+            "delta": "▲ 目标占比",
+            "value": "40",
+            "unit": "%",
+            "label": "海外销量占集团总销量比",
+            "desc": "平滑单一市场周期波动，构建全球均衡收入结构"
+          },
+          {
+            "delta": "▲ 属地比例",
+            "value": "60",
+            "unit": "%",
+            "label": "海外交付车辆本地化生产率",
+            "desc": "依托东盟、欧洲与拉美三大枢纽实现以产抵税"
+          },
+          {
+            "delta": "▲ 盈利底线",
+            "value": "14",
+            "unit": "%+",
+            "label": "海外业务稳态综合毛利率",
+            "desc": "依靠高端车型占比与金融售后收入修复利润空间"
+          }
+        ],
+        "insight_title": "风控底线提示",
+        "insight_body": "任一海外区域单一资本开支不超过集团年度自由现金流 25%，严格执行阶段对赌与汇率套期保值。"
+      }
+    },
+    {
+      "slide_num": 12,
+      "archetype": "timeline_sequence",
+      "theme": "light",
+      "section": "02 · 五年推演",
+      "footnote": "2026–2030 年度战略里程碑与阶段验收口径。",
+      "speaker": "周明远",
+      "notes": "用四阶段动态表盘直观呈现 2026 至 2030 的战略演进节奏：从合规筑基、产能落位，走向生态盈利与全球多极协同。放映模式下点击即可按阶段联动更新左侧卡片与右侧表盘。",
+      "content": {
+        "art_title": "五年推演",
+        "eyebrow": "2026–2030 · 分阶段动态路线图",
+        "pill_title": "点击放映 · 同步推演阶段任务与里程碑",
+        "stages": [
+          {
+            "badge": "STAGE 01  ·  筑基期",
+            "top_label": "战略重心",
+            "top_title": "完成核心合规与备件网络",
+            "top_desc": "打通欧洲电池溯源审计体系，在东盟及拉美建立区域中心备件库。",
+            "bottom_label": "关键交付",
+            "bottom_title": "锁定首批 CKD 合作方",
+            "bottom_desc": "完成泰国与巴西小批量组装验证，跑通当地消费金融合作渠道。",
+            "chip_label": "2026",
+            "dial_big": "2026",
+            "dial_sub": "合规筑基年"
+          },
+          {
+            "badge": "STAGE 02  ·  扎根期",
+            "top_label": "战略重心",
+            "top_title": "两大海外基地爬坡放量",
+            "top_desc": "东盟右舵母厂与拉美组装线进入稳定节拍，带动线束及电池包随行。",
+            "bottom_label": "关键交付",
+            "bottom_title": "属地化率突破 35%",
+            "bottom_desc": "关键区域实现 48 小时常用件直达，品牌 NPS 稳定提升至行业前五。",
+            "chip_label": "2027",
+            "dial_big": "2027",
+            "dial_sub": "产能落位年"
+          },
+          {
+            "badge": "STAGE 03  ·  盈利期",
+            "top_label": "战略重心",
+            "top_title": "欧洲合资厂投产对冲关税",
+            "top_desc": "借力属地合资完成高端车型本地下线，大幅优化单车综合税负。",
+            "bottom_label": "关键交付",
+            "bottom_title": "海外板块经营现金流转正",
+            "bottom_desc": "软件订阅、家充桩及保险金融贡献稳定高毛利经常性收益。",
+            "chip_label": "2028",
+            "dial_big": "2028",
+            "dial_sub": "盈利转折年"
+          },
+          {
+            "badge": "STAGE 04  ·  成熟期",
+            "top_label": "战略重心",
+            "top_title": "全球多极研发与供应协同",
+            "top_desc": "建立欧洲底盘调校与东盟热带热管理分中心，反哺全球车型矩阵。",
+            "bottom_label": "关键交付",
+            "bottom_title": "海外销量占比迈向 40%",
+            "bottom_desc": "建成跨大洲可切换产能网络，真正成长为具备抗周期韧性的全球车企。",
+            "chip_label": "2030",
+            "dial_big": "2030",
+            "dial_sub": "全球成熟期"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 13,
+      "archetype": "summary_takeaways",
+      "theme": "light",
+      "section": "结语 · 决策建议",
+      "footnote": "提请战略委员会审议确认。",
+      "speaker": "周明远",
+      "notes": "浓缩为三条董事会即刻可拍板的决议事项：先守现金流闸门，再按东盟→拉美→欧洲顺序推进产能，并将碳合规提升为一级战略项目。",
+      "content": {
+        "eyebrow": "BOARD SUMMARY  ·  决策要点",
+        "title": "提请委员会审议的三项核心决议",
+        "takeaways": [
+          {
+            "num": "01",
+            "heading": "确立“三级跳”产能审批闸门",
+            "body": "新市场统一先走贸易与 CKD 试水，年销稳站 6 万辆后再启动重资产合资建厂。"
+          },
+          {
+            "num": "02",
+            "heading": "将电池碳护照与数据合规前置",
+            "body": "设立集团级合规 PMO，提前 18 个月完成欧洲新电池法供应链溯源审计。"
+          },
+          {
+            "num": "03",
+            "heading": "重塑售后与残值金融考核权重",
+            "body": "将 48 小时备件响应率与二手车残值指数纳入海外区域总裁年度奖金池。"
+          }
+        ],
+        "cta_kicker": "Q3 ACTION  ·  立即启动",
+        "cta_title": "组建出海 PMO 专班",
+        "cta_body": "60 天内完成东盟与欧洲两条属地供应链尽调、首期汇率对冲方案与 2026 年度合规预算锁死。",
+        "cta_meta": "STRATEGY OFFICE  ·  2026"
+      }
+    },
+    {
+      "slide_num": 14,
+      "archetype": "references_grid",
+      "theme": "light",
+      "section": "附录 · 数据与文献",
+      "footnote": "引用均为国际机构报告、官方法规及行业公开统计口径。",
+      "speaker": "周明远",
+      "notes": "本页列出本报告所依据的国际能源署、中汽协、海关总署及欧盟法规公开参考来源。",
+      "content": {
+        "eyebrow": "DATA SOURCES  ·  参考依据",
+        "title": "权威机构报告与法规参考来源",
+        "items": [
+          {
+            "num": "[1]",
+            "citation": "International Energy Agency (IEA). Global EV Outlook 2024: Moving Towards Increased Affordability[R]. Paris: IEA, 2024."
+          },
+          {
+            "num": "[2]",
+            "citation": "中国汽车工业协会. 2023 年汽车工业经济运行情况及出口统计公报[R]. 北京, 2024."
+          },
+          {
+            "num": "[3]",
+            "citation": "中华人民共和国海关总署. 2023–2024 年重点商品出口统计年报口径[Z]. 北京, 2024."
+          },
+          {
+            "num": "[4]",
+            "citation": "European Union. Regulation (EU) 2023/1542 concerning batteries and waste batteries[Z]. Brussels, 2023."
+          },
+          {
+            "num": "[5]",
+            "citation": "BloombergNEF. Electric Vehicle Outlook 2024: Regional Adoption & Supply Chain[R]. London: BNEF, 2024."
+          },
+          {
+            "num": "[6]",
+            "citation": "ASEAN Secretariat. ASEAN Electric Vehicle Implementation Roadmap[R]. Jakarta, 2023."
+          },
+          {
+            "num": "[7]",
+            "citation": "商务部, 国家发展改革委, 等. 关于支持新能源汽车贸易合作健康发展的意见[Z]. 北京, 2024."
+          },
+          {
+            "num": "[8]",
+            "citation": "McKinsey & Company. From Export to Local Ecosystem: Chinese OEMs Going Global[R]. Shanghai, 2024."
+          }
+        ]
+      }
+    }
+  ]
+}

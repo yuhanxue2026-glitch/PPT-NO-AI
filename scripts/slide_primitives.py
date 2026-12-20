@@ -1,0 +1,923 @@
+# -*- coding: utf-8 -*-
+"""Shared OOXML drawing primitives, SlideContext contract, 3D scene helpers & animation recorder for PPT — No AI v2.0.
+
+All Wave 1/Wave 2 modules (chrome_styles, morph_fx, animation_engine, archetypes/*) depend on these
+stable contracts so parallel development integrates cleanly with zero signature mismatch.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html as html_lib
+import math
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml import parse_xml
+from pptx.oxml.ns import nsdecls, qn
+from pptx.util import Pt
+
+import typography_engine as typo
+
+PIL_OK = False
+try:
+  from PIL import Image, ImageFont
+  PIL_OK = True
+except ImportError:
+  pass
+
+PX_TO_EMU = 6350  # 1920 * 6350 = 12,192,000 EMU (13.333 in wide, 16:9)
+CANVAS_W = 1920.0
+CANVAS_H = 1080.0
+
+
+def px(v: float) -> int:
+  return int(round(float(v) * PX_TO_EMU))
+
+
+def hex_to_tuple(hx: str) -> tuple[int, int, int]:
+  s = str(hx or "#111111").strip().lstrip("#")
+  if len(s) == 3:
+    s = "".join(ch * 2 for ch in s)
+  if len(s) < 6:
+    return (17, 17, 17)
+  return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+
+
+def tuple_to_hex(t: tuple[int, int, int]) -> str:
+  return f"#{max(0, min(255, int(t[0]))):02X}{max(0, min(255, int(t[1]))):02X}{max(0, min(255, int(t[2]))):02X}"
+
+
+def rgb(hx: str) -> RGBColor:
+  return RGBColor(*hex_to_tuple(hx))
+
+
+def clamp_text(text: Any, limit: int) -> str:
+  s = " ".join(str(text or "").split())
+  if len(s) <= limit:
+    return s
+  return s[: max(0, limit - 3)].rstrip() + "..."
+
+
+def _load_pil_font(size_px: int, style_hint: str = ""):
+  if not PIL_OK:
+    return None
+  fpath = typo.resolve_font_path(style_hint)
+  if fpath:
+    try:
+      return ImageFont.truetype(fpath, size=max(8, int(round(size_px))))
+    except OSError:
+      pass
+  return ImageFont.load_default()
+
+
+def autofit_font_pt(
+    text: str,
+    w_px: float,
+    h_px: float,
+    base_pt: float,
+    ls: float = 1.44,
+    font_hint: str = "",
+    min_pt: float = 10.5,
+    spc: int = 0,
+) -> float:
+  """Measure real PowerPoint CJK/Latin bounding box on 1920x1080 (1pt=2px) grid and step pt down cleanly."""
+  clean = re.sub(r"\*\*(.+?)\*\*", r"\1", str(text or "")).strip()
+  if not clean or w_px <= 14 or h_px <= 10:
+    return float(base_pt)
+  usable_w_px = max(12.0, w_px - 10.0)
+  usable_h_px = max(10.0, (h_px - 6.0) * 0.93)
+  pt = float(base_pt)
+  floor = min(pt, max(8.5, float(min_pt)))
+  use_pil = PIL_OK and (typo.resolve_font_path(font_hint) is not None)
+  spc_px_per_gap = (float(spc) / 100.0) * 2.0 if spc else 0.0
+  has_cjk = any(ord(ch) > 127 for ch in clean)
+  # PowerPoint DirectWrite ascent+descent bounding box is ~1.62*pt for CJK and ~1.54*pt for bold Latin KPI numerals
+  single_line_factor = 1.62 if has_cjk else 1.54
+  while pt > floor:
+    px_size = pt * 2.0
+    total_lines = 0
+    max_para_w = 0.0
+    if use_pil:
+      fnt = _load_pil_font(int(round(px_size)), font_hint)
+      for para in clean.split("\n"):
+        if not para:
+          total_lines += 1
+          continue
+        extra_spc = max(0, len(para) - 1) * spc_px_per_gap
+        line_w = fnt.getlength(para) * 1.08 + extra_spc
+        max_para_w = max(max_para_w, line_w)
+        total_lines += max(1, math.ceil(line_w / usable_w_px))
+    else:
+      eff_units = max(1.0, usable_w_px / px_size)
+      for para in clean.split("\n"):
+        u = sum(1.08 if ord(ch) > 127 else 0.60 for ch in para)
+        extra_u = (max(0, len(para) - 1) * spc_px_per_gap) / max(1.0, px_size)
+        max_para_w = max(max_para_w, (u + extra_u) * px_size)
+        total_lines += max(1, math.ceil((u + extra_u) / eff_units))
+    if total_lines == 1:
+      needed_h_px = px_size * single_line_factor
+    else:
+      needed_h_px = px_size * single_line_factor + (total_lines - 1) * px_size * max(1.28, ls * 1.08)
+    # Prevent single-token horizontal overflow (e.g. giant numerals/issue tags)
+    fits_w = (max_para_w <= usable_w_px) or (total_lines > 1 and max_para_w > usable_w_px)
+    if needed_h_px <= usable_h_px and (fits_w or len(clean) > 6):
+      break
+    pt = round(pt - 0.5, 1)
+  return pt
+
+
+def cover_crop_pil(img: Any, tw: int, th: int) -> Any:
+  """Aspect-ratio preserving center cover crop (prevents image stretching)."""
+  iw, ih = img.size
+  src_ar = iw / max(1, ih)
+  dst_ar = tw / max(1, th)
+  if src_ar > dst_ar:
+    nh = ih
+    nw = max(1, int(round(nh * dst_ar)))
+    x0 = (iw - nw) // 2
+    y0 = 0
+  else:
+    nw = iw
+    nh = max(1, int(round(nw / dst_ar)))
+    x0 = 0
+    y0 = (ih - nh) // 2
+  cropped = img.crop((x0, y0, x0 + nw, y0 + nh))
+  return cropped.resize((max(1, tw), max(1, th)), Image.Resampling.LANCZOS)
+
+
+def resolve_and_downsample_image(
+    raw_path: str | None,
+    asset_dir: Path,
+    bp_dir: Path | None = None,
+    max_dim: int = 1600,
+    quality: int = 86,
+    target_ar: float | None = None,
+    stats_sink: list[dict[str, Any]] | None = None,
+) -> str | None:
+  """Resolve image path, optionally center-crop to target aspect ratio, and downsample heavy photos."""
+  if not raw_path:
+    return None
+  p = Path(raw_path)
+  if not p.is_absolute() and bp_dir is not None:
+    cand = (bp_dir / p).resolve()
+    if cand.exists():
+      p = cand
+  if not p.exists():
+    return None
+  if p.suffix.lower() == ".gif" or not PIL_OK:
+    return str(p)
+  try:
+    orig_bytes = p.stat().st_size
+    with Image.open(p) as im:
+      w0, h0 = im.size
+      ar_diff = abs((w0 / max(1, h0)) - target_ar) if target_ar else 0.0
+      need_crop = bool(target_ar and ar_diff > 0.14)
+      need_shrink = max(w0, h0) > max_dim or orig_bytes > 560_000
+      if not need_crop and not need_shrink:
+        return str(p)
+
+      work = im.copy()
+      if need_crop and target_ar:
+        src_ar = w0 / max(1, h0)
+        if src_ar > target_ar:
+          nw = max(1, int(round(h0 * target_ar)))
+          x0 = (w0 - nw) // 2
+          work = work.crop((x0, 0, x0 + nw, h0))
+        else:
+          nh = max(1, int(round(w0 / target_ar)))
+          y0 = (h0 - nh) // 2
+          work = work.crop((0, y0, w0, y0 + nh))
+
+      cw, ch = work.size
+      scale = min(1.0, max_dim / float(max(cw, ch)))
+      nw, nh = max(1, int(round(cw * scale))), max(1, int(round(ch * scale)))
+      has_alpha = work.mode in ("RGBA", "LA") or (work.mode == "P" and "transparency" in work.info)
+      ar_key = f"{target_ar:.3f}" if target_ar else "raw"
+      key = hashlib.md5(f"{p.resolve()}:{orig_bytes}:{max_dim}:{ar_key}".encode("utf-8")).hexdigest()[:12]
+      ext = ".png" if has_alpha else ".jpg"
+      dest = asset_dir / f"opt_{key}{ext}"
+      if not dest.exists():
+        asset_dir.mkdir(parents=True, exist_ok=True)
+        resized = work.resize((nw, nh), Image.Resampling.LANCZOS) if scale < 1.0 else work
+        if has_alpha:
+          resized.save(dest, format="PNG", optimize=True)
+        else:
+          resized.convert("RGB").save(dest, format="JPEG", quality=quality, optimize=True)
+      if stats_sink is not None:
+        stats_sink.append({
+            "source": p.name,
+            "orig_size": [w0, h0],
+            "new_size": [nw, nh],
+            "orig_kb": round(orig_bytes / 1024, 1),
+            "new_kb": round(dest.stat().st_size / 1024, 1),
+        })
+      return str(dest)
+  except Exception:
+    return str(p)
+
+
+@dataclass
+class ThemeColors:
+  """Resolved color tokens for a single slide surface ('light' | 'dark' | 'hero')."""
+  mode: str
+  bg: RGBColor
+  bg_hx: str
+  surf: RGBColor
+  surf_hx: str
+  surf_alt: RGBColor
+  surf_alt_hx: str
+  ink: RGBColor
+  ink_hx: str
+  muted: RGBColor
+  muted_hx: str
+  line: RGBColor
+  line_hx: str
+  acc: RGBColor
+  acc_hx: str
+  acc_soft: RGBColor
+  acc_soft_hx: str
+  sec: RGBColor
+  sec_hx: str
+  on_acc: RGBColor
+  on_acc_hx: str
+  is_dark: bool
+  is_hero: bool = False
+
+  def __getitem__(self, key: str) -> Any:
+    return getattr(self, key)
+
+
+@dataclass
+class SafeBox:
+  """Usable content bounding box on the 1920x1080 canvas provided by chrome_styles."""
+  x: float = 96.0
+  y: float = 84.0
+  w: float = 1728.0
+  h: float = 908.0
+
+  @property
+  def right(self) -> float:
+    return self.x + self.w
+
+  @property
+  def bottom(self) -> float:
+    return self.y + self.h
+
+  @property
+  def cx(self) -> float:
+    return self.x + self.w / 2.0
+
+  @property
+  def cy(self) -> float:
+    return self.y + self.h / 2.0
+
+  def inset(self, dx: float = 0.0, dy: float = 0.0) -> "SafeBox":
+    return SafeBox(self.x + dx, self.y + dy, max(64.0, self.w - 2 * dx), max(64.0, self.h - 2 * dy))
+
+
+@dataclass
+class MorphContext:
+  """Cross-slide choreography metadata passed from Pass 1 planning into Pass 2 slide rendering."""
+  incoming_fx: str = ""
+  outgoing_fx: str = ""
+  shared_anchors_in: set[str] = field(default_factory=set)
+  shared_anchors_out: set[str] = field(default_factory=set)
+  section_index: int = 1
+  section_num_str: str = "01"
+  prev_theme_mode: str = "light"
+  next_theme_mode: str = "light"
+  transition_preset: str = "cinema_morph"
+  extra: dict[str, Any] = field(default_factory=dict)
+
+
+def extract_shape_spid(shape: Any) -> str:
+  """Extract the OOXML integer spid string from any python-pptx shape (sp/pic/graphicFrame)."""
+  el = shape._element
+  for path in (
+      "./p:nvSpPr/p:cNvPr",
+      "./p:nvPicPr/p:cNvPr",
+      "./p:nvGraphicFramePr/p:cNvPr",
+      "./p:nvGrpSpPr/p:cNvPr",
+      "./p:nvCxnSpPr/p:cNvPr",
+  ):
+    hits = el.xpath(path)
+    if hits:
+      sid = hits[0].get("id")
+      if sid:
+        return str(sid)
+  cnv = el.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
+  if cnv is not None and cnv.get("id"):
+    return str(cnv.get("id"))
+  return ""
+
+
+@dataclass
+class AnimEntry:
+  spid: str
+  name: str
+  role: str
+  group: int = 0
+  effect_hint: str = ""
+
+
+class AnimRecorder:
+  """Records semantic animation roles for shapes so animation_engine can inject valid <p:timing>."""
+  SKIP_ROLES = {None, "", "chrome", "bg", "morph_anchor", "static"}
+
+  def __init__(self) -> None:
+    self.entries: list[AnimEntry] = []
+    self._seen_spids: set[str] = set()
+
+  def record(self, shape: Any, role: str | None, group: int = 0, effect_hint: str = "") -> None:
+    if role in self.SKIP_ROLES:
+      return
+    name = str(getattr(shape, "name", "") or "")
+    # CRITICAL: Never hide/animate !! Morph anchors with entrance animations or Morph breaks!
+    if name.startswith("!!"):
+      return
+    spid = extract_shape_spid(shape)
+    if not spid or spid in self._seen_spids:
+      return
+    self._seen_spids.add(spid)
+    self.entries.append(AnimEntry(spid=spid, name=name, role=str(role), group=int(group), effect_hint=effect_hint))
+
+
+def _strip_default_shape_style(shape: Any) -> None:
+  """Remove PowerPoint default <p:style> so Accent1 blue fills/shadows never leak onto custom shapes."""
+  style_el = shape._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}style")
+  if style_el is not None:
+    shape._element.remove(style_el)
+
+
+def apply_3d_rotation(
+    shape: Any,
+    lat: float = 0.0,
+    lon: float = 0.0,
+    rev: float = 0.0,
+    camera_preset: str = "perspectiveRelaxed",
+    extrusion_pt: float = 0.0,
+    material: str = "matte",
+) -> Any:
+  """Inject schema-valid DrawingML <a:scene3d> + optional <a:sp3d> for true 3D Morph transitions."""
+  spPr = shape._element.spPr
+  for tag in ("a:scene3d", "a:sp3d"):
+    for node in spPr.findall(qn(tag)):
+      spPr.remove(node)
+
+  def _ang(deg: float) -> int:
+    # Normalize to [0, 360) degrees in 60,000ths of a degree
+    d = float(deg) % 360.0
+    return int(round(d * 60000))
+
+  scene_xml = (
+      f'<a:scene3d {nsdecls("a")}>'
+      f'  <a:camera prst="{camera_preset}">'
+      f'    <a:rot lat="{_ang(lat)}" lon="{_ang(lon)}" rev="{_ang(rev)}"/>'
+      f'  </a:camera>'
+      f'  <a:lightRig rig="threePt" dir="t">'
+      f'    <a:rot lat="0" lon="0" rev="1200000"/>'
+      f'  </a:lightRig>'
+      f'</a:scene3d>'
+  )
+  spPr.append(parse_xml(scene_xml))
+  if extrusion_pt > 0:
+    ext_emu = int(round(extrusion_pt * 12700))
+    sp3d_xml = f'<a:sp3d {nsdecls("a")} extrusionH="{ext_emu}" prstMaterial="{material}"/>'
+    spPr.append(parse_xml(sp3d_xml))
+  return shape
+
+
+def apply_image_crop(pic_shape: Any, left: float = 0.0, top: float = 0.0, right: float = 0.0, bottom: float = 0.0) -> Any:
+  """Set exact DrawingML <a:srcRect> crop percentages (0.0..0.45) for Ken Burns Morph zoom/pan."""
+  blipFill = pic_shape._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}blipFill")
+  if blipFill is None:
+    return pic_shape
+  for old in list(blipFill.findall(qn("a:srcRect"))):
+    blipFill.remove(old)
+  attrs = []
+  for k, v in (("l", left), ("t", top), ("r", right), ("b", bottom)):
+    if v:
+      attrs.append(f'{k}="{int(round(max(-0.4, min(0.48, float(v))) * 100000))}"')
+  attr_str = (" " + " ".join(attrs)) if attrs else ""
+  src_rect = parse_xml(f'<a:srcRect {nsdecls("a")}{attr_str}/>')
+  stretch = blipFill.find(qn("a:stretch"))
+  if stretch is not None:
+    stretch.addprevious(src_rect)
+  else:
+    blipFill.append(src_rect)
+  return pic_shape
+
+
+def _set_run_fonts_and_spacing(
+    run: Any,
+    cjk_font: str,
+    latin_font: str,
+    spc: int | None = None,
+    lang: str = "zh-CN",
+) -> None:
+  """Bind dual-track <a:latin> + <a:ea> + <a:cs> and optional character spacing (spc) on a run."""
+  rPr = run._r.get_or_add_rPr()
+  rPr.set("lang", lang)
+  rPr.set("altLang", "en-US")
+  if spc is not None and int(spc) != 0:
+    rPr.set("spc", str(int(spc)))
+
+  # Remove any stale font tags to keep strict schema order: latin -> ea -> cs
+  for tag in ("a:latin", "a:ea", "a:cs"):
+    for old in list(rPr.findall(qn(tag))):
+      rPr.remove(old)
+
+  latin_el = parse_xml(f'<a:latin {nsdecls("a")} typeface="{html_lib.escape(latin_font)}"/>')
+  ea_el = parse_xml(f'<a:ea {nsdecls("a")} typeface="{html_lib.escape(cjk_font)}"/>')
+  cs_el = parse_xml(f'<a:cs {nsdecls("a")} typeface="{html_lib.escape(cjk_font)}"/>')
+  rPr.append(latin_el)
+  rPr.append(ea_el)
+  rPr.append(cs_el)
+
+
+class SlideContext:
+  """Unified drawing & metadata context passed into every Chrome, Morph FX, and Archetype renderer."""
+
+  def __init__(
+      self,
+      slide: Any,
+      slide_idx: int,
+      total: int,
+      sdata: dict[str, Any],
+      template: dict[str, Any],
+      colors: ThemeColors,
+      typography: dict[str, str],
+      asset_dir: Path,
+      *,
+      safe_box: SafeBox | None = None,
+      morph: MorphContext | None = None,
+      is_wps: bool = False,
+      editable_titles: bool = False,
+      chrome_style: str = "editorial_minimal",
+      active_effects: set[str] | None = None,
+      bp_dir: Path | None = None,
+      attribution_map: dict[str, str] | None = None,
+      downsample_stats: list[dict[str, Any]] | None = None,
+      empty_image_slots: list[dict[str, Any]] | None = None,
+      credits: list[str] | None = None,
+      group_members: list[str] | None = None,
+      spotlight_standalone: bool = False,
+      colors_resolver: Any = None,
+  ) -> None:
+    self.slide = slide
+    self.slide_idx = slide_idx
+    self.slide_num = slide_idx + 1
+    self.total = total
+    self.sdata = sdata
+    self.content = sdata.get("content", {})
+    self.template = template
+    self.colors = colors
+    self.c = colors  # concise alias
+    self.typography = typography
+    self.asset_dir = asset_dir
+    self.safe_box = safe_box or SafeBox()
+    self.morph = morph or MorphContext()
+    self.anim = AnimRecorder()
+    self.is_wps = is_wps
+    self.editable_titles = editable_titles
+    self.chrome_style = chrome_style
+    self.active_effects = set(active_effects or ())
+    self.bp_dir = bp_dir
+    self.attribution_map = attribution_map or {}
+    self.downsample_stats = downsample_stats
+    self.empty_image_slots = empty_image_slots
+    self.credits = credits
+    self.group_members = group_members or []
+    self.spotlight_standalone = spotlight_standalone
+    self._colors_resolver = colors_resolver
+
+  def colors_for(self, mode: str | bool) -> ThemeColors:
+    """Resolve alternate surface colors ('light' | 'dark' | 'hero' or legacy bool is_dark)."""
+    if self._colors_resolver is not None:
+      return self._colors_resolver(mode)
+    return self.colors
+
+  def font_pair(self, role: str = "body") -> tuple[str, str]:
+    """Return (cjk_font, latin_font) pair for semantic text role."""
+    t = self.typography
+    r = (role or "body").lower()
+    if r in ("hero", "display"):
+      return t["cjk_display"], t["latin_display"]
+    if r in ("serif", "title", "heading", "quote"):
+      return t["cjk_serif"], t["latin_serif"]
+    if r in ("kpi", "metric", "section_num"):
+      return t["cjk_display"], t["latin_kpi"]
+    if r in ("mono", "code", "eyebrow", "label"):
+      return t["cjk_body"], t["latin_mono"] if r in ("mono", "code") else t["latin_display"]
+    if r == "light":
+      return t["cjk_light"], t["latin_body"]
+    return t["cjk_body"], t["latin_body"]
+
+  def add_shape_kind(
+      self,
+      mso_shape: MSO_SHAPE,
+      x: float,
+      y: float,
+      w: float,
+      h: float,
+      *,
+      fill: RGBColor | str | None = None,
+      alpha: int = 100,
+      border: RGBColor | str | None = None,
+      border_pt: float = 1.0,
+      name: str | None = None,
+      rot: float = 0.0,
+      anim_role: str | None = None,
+      anim_group: int = 0,
+      effect_hint: str = "",
+  ) -> Any:
+    shp = self.slide.shapes.add_shape(mso_shape, px(x), px(y), px(w), px(h))
+    _strip_default_shape_style(shp)
+    if fill is not None:
+      col = rgb(fill) if isinstance(fill, str) else fill
+      shp.fill.solid()
+      shp.fill.fore_color.rgb = col
+      if alpha < 100:
+        srgb = shp._element.spPr.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}srgbClr")
+        if srgb is not None:
+          srgb.append(parse_xml(f'<a:alpha {nsdecls("a")} val="{max(0, min(100000, int(alpha * 1000)))}"/>'))
+    else:
+      shp.fill.background()
+    if border is not None:
+      bcol = rgb(border) if isinstance(border, str) else border
+      shp.line.color.rgb = bcol
+      shp.line.width = Pt(border_pt)
+    else:
+      shp.line.fill.background()
+    if rot:
+      shp.rotation = float(rot)
+    if name:
+      shp.name = name
+    self.anim.record(shp, anim_role, group=anim_group, effect_hint=effect_hint)
+    return shp
+
+  def add_rect(
+      self,
+      x: float,
+      y: float,
+      w: float,
+      h: float,
+      *,
+      fill: RGBColor | str | None = None,
+      alpha: int = 100,
+      border: RGBColor | str | None = None,
+      border_pt: float = 1.0,
+      rounded: bool = False,
+      corner_radius: float | None = None,
+      name: str | None = None,
+      rot: float = 0.0,
+      anim_role: str | None = None,
+      anim_group: int = 0,
+      effect_hint: str = "",
+  ) -> Any:
+    kind = MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE
+    shp = self.add_shape_kind(
+        kind, x, y, w, h,
+        fill=fill, alpha=alpha, border=border, border_pt=border_pt,
+        name=name, rot=rot, anim_role=anim_role, anim_group=anim_group, effect_hint=effect_hint,
+    )
+    if rounded:
+      if corner_radius is not None:
+        shp.adjustments[0] = max(0.0, min(0.5, float(corner_radius)))
+      else:
+        shp.adjustments[0] = 0.45 if h <= 64 else 0.05
+    return shp
+
+  def add_oval(
+      self,
+      x: float,
+      y: float,
+      w: float,
+      h: float,
+      *,
+      fill: RGBColor | str | None = None,
+      alpha: int = 100,
+      border: RGBColor | str | None = None,
+      border_pt: float = 1.2,
+      name: str | None = None,
+      anim_role: str | None = None,
+      anim_group: int = 0,
+      effect_hint: str = "",
+  ) -> Any:
+    return self.add_shape_kind(
+        MSO_SHAPE.OVAL, x, y, w, h,
+        fill=fill, alpha=alpha, border=border, border_pt=border_pt,
+        name=name, anim_role=anim_role, anim_group=anim_group, effect_hint=effect_hint,
+    )
+
+  def add_line(
+      self,
+      x: float,
+      y: float,
+      w: float,
+      h: float = 1.2,
+      *,
+      color: RGBColor | str | None = None,
+      alpha: int = 100,
+      name: str | None = None,
+      anim_role: str | None = None,
+      anim_group: int = 0,
+  ) -> Any:
+    return self.add_rect(
+        x, y, w, h,
+        fill=(color if color is not None else self.c.line),
+        alpha=alpha, border=None, name=name,
+        anim_role=anim_role, anim_group=anim_group, effect_hint="wipe",
+    )
+
+  def add_gradient_fade_rect(
+      self,
+      x: float,
+      y: float,
+      w: float,
+      h: float,
+      hx: str,
+      a_start: int = 86000,
+      a_mid: int = 38000,
+      ang: int = 0,
+      name: str | None = None,
+  ) -> Any:
+    shp = self.slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, px(x), px(y), px(w), px(h))
+    _strip_default_shape_style(shp)
+    shp.fill.solid()
+    shp.fill.fore_color.rgb = rgb(hx)
+    shp.line.fill.background()
+    clean_hex = hx.strip().lstrip("#").upper()
+    spPr = shp._element.spPr
+    grad_xml = (
+        f'<a:gradFill {nsdecls("a")} flip="none" rotWithShape="1">'
+        f'  <a:gsLst>'
+        f'    <a:gs pos="0"><a:srgbClr val="{clean_hex}"><a:alpha val="{a_start}"/></a:srgbClr></a:gs>'
+        f'    <a:gs pos="55000"><a:srgbClr val="{clean_hex}"><a:alpha val="{a_mid}"/></a:srgbClr></a:gs>'
+        f'    <a:gs pos="100000"><a:srgbClr val="{clean_hex}"><a:alpha val="0"/></a:srgbClr></a:gs>'
+        f'  </a:gsLst>'
+        f'  <a:lin ang="{int(ang) * 60000}" scaled="1"/>'
+        f'</a:gradFill>'
+    )
+    grad_el = parse_xml(grad_xml)
+    solid_el = spPr.find(qn("a:solidFill"))
+    if solid_el is not None:
+      solid_el.addprevious(grad_el)
+      spPr.remove(solid_el)
+    else:
+      spPr.append(grad_el)
+    if name:
+      shp.name = name
+    return shp
+
+  def add_tb(
+      self,
+      x: float,
+      y: float,
+      w: float,
+      h: float,
+      text: Any,
+      *,
+      pt: float = 15.0,
+      col: RGBColor | str | None = None,
+      role: str = "body",
+      cjk_font: str | None = None,
+      latin_font: str | None = None,
+      bold: bool = False,
+      italic: bool = False,
+      align: PP_ALIGN = PP_ALIGN.LEFT,
+      valign: MSO_ANCHOR = MSO_ANCHOR.TOP,
+      ls: float = 1.48,
+      spc: int | None = None,
+      name: str | None = None,
+      autofit: bool = True,
+      min_pt: float = 10.5,
+      rot: float = 0.0,
+      anim_role: str | None = None,
+      anim_group: int = 0,
+      effect_hint: str = "",
+      highlight_col: RGBColor | str | None = None,
+  ) -> Any:
+    def_cjk, def_lat = self.font_pair(role)
+    eff_cjk = cjk_font or def_cjk
+    eff_lat = latin_font or def_lat
+    eff_spc = spc if spc is not None else typo.SPACING_PRESETS.get(role, 0)
+    raw_text = str(text or "")
+    eff_min = min(float(min_pt), 9.0) if h <= 36 else float(min_pt)
+    eff_pt = autofit_font_pt(raw_text, w, h, pt, ls=ls, font_hint=eff_cjk, min_pt=eff_min, spc=eff_spc) if autofit else float(pt)
+
+    # Zero vertical text-frame padding on compact boxes & ensure single-line CJK ascent height never clips
+    compact = h <= 96
+    eff_h = float(h)
+    if "\n" not in raw_text and len(raw_text) <= 44:
+      has_cjk_txt = any(ord(ch) > 127 for ch in raw_text)
+      min_single_h = eff_pt * (3.28 if has_cjk_txt else 3.16) + (4.0 if compact else 8.0)
+      if eff_h < min_single_h and (min_single_h - eff_h) <= max(22.0, eff_h * 0.48):
+        eff_h = round(min_single_h, 1)
+
+    tb = self.slide.shapes.add_textbox(px(x), px(y), px(w), px(eff_h))
+    if name:
+      tb.name = name
+    if rot:
+      tb.rotation = float(rot)
+    tf = tb.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = valign
+    tf.margin_left = px(3)
+    tf.margin_right = px(3)
+    tf.margin_top = px(0 if compact else 2)
+    tf.margin_bottom = px(0 if compact else 2)
+
+    base_col = (rgb(col) if isinstance(col, str) else col) if col is not None else self.c.ink
+    hi_col = (rgb(highlight_col) if isinstance(highlight_col, str) else highlight_col) if highlight_col is not None else self.c.acc
+
+    lines = raw_text.split("\n")
+    for li, ln in enumerate(lines):
+      p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
+      p.alignment = align
+      p.line_spacing = ls
+      # Support **inline emphasis** cleanly
+      parts = re.split(r"(\*\*.+?\*\*)", ln) if "**" in ln else [ln]
+      for part in parts:
+        if not part:
+          continue
+        is_hi = part.startswith("**") and part.endswith("**") and len(part) > 4
+        seg = part[2:-2] if is_hi else part
+        r = p.add_run()
+        r.text = seg
+        r.font.name = eff_lat
+        r.font.size = Pt(eff_pt)
+        r.font.bold = True if is_hi else bold
+        r.font.italic = italic
+        r.font.color.rgb = hi_col if is_hi else base_col
+        _set_run_fonts_and_spacing(r, eff_cjk, eff_lat, spc=eff_spc)
+
+    self.anim.record(tb, anim_role, group=anim_group, effect_hint=effect_hint)
+    return tb
+
+  def add_pic_or_placeholder(
+      self,
+      path: str | None,
+      x: float,
+      y: float,
+      w: float,
+      h: float,
+      *,
+      label: str = "",
+      rot: float = 0.0,
+      name: str | None = None,
+      is_chart: bool = False,
+      anim_role: str | None = "visual",
+      anim_group: int = 0,
+      crop: tuple[float, float, float, float] | None = None,
+      cover_fit: bool = True,
+      placeholder_style: str = "architectural",
+  ) -> Any:
+    target_ar = (w / max(1.0, h)) if (cover_fit and not is_chart and not crop) else None
+    resolved = resolve_and_downsample_image(
+        path, self.asset_dir, bp_dir=self.bp_dir,
+        target_ar=target_ar, stats_sink=self.downsample_stats,
+    ) if path else None
+    if resolved and Path(resolved).exists():
+      pic = self.slide.shapes.add_picture(resolved, px(x), px(y), px(w), px(h))
+      if rot:
+        pic.rotation = float(rot)
+      if name:
+        pic.name = name
+      if crop:
+        apply_image_crop(pic, *crop)
+      attr_txt = self.attribution_map.get(str(path)) or self.attribution_map.get(Path(str(path)).name)
+      if attr_txt or label:
+        cnv = pic._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")
+        if cnv is not None:
+          raw_desc = f"{label} | {attr_txt}".strip(" |") if attr_txt else str(label)
+          cnv.set("descr", clamp_text(raw_desc, 255))
+      self.anim.record(pic, anim_role, group=anim_group, effect_hint="fade")
+      return pic
+
+    if not is_chart and self.empty_image_slots is not None:
+      self.empty_image_slots.append({"slide": self.slide_num, "archetype": self.sdata.get("archetype", ""), "slot": name or label or "image"})
+
+    # Elegant architectural surface (no ugly gray placeholder text spam!)
+    fill_c = self.c.surf_alt if placeholder_style == "architectural" else self.c.surf
+    box = self.add_rect(x, y, w, h, fill=fill_c, border=self.c.line, border_pt=0.75, name=name, rot=rot, anim_role=anim_role, anim_group=anim_group)
+    if w >= 220 and h >= 160 and rot == 0.0:
+      self.add_line(x + 28, y + 28, min(64.0, w * 0.16), 3.0, color=self.c.acc, alpha=80)
+      if label:
+        self.add_tb(x + 28, y + h - 56, w - 56, 36, label, pt=11.0, col=self.c.muted, role="label", valign=MSO_ANCHOR.BOTTOM)
+    return box
+
+  def add_native_three_line_table(
+      self,
+      x: float,
+      y: float,
+      w: float,
+      h: float,
+      headers: list[str],
+      rows: list[list[str]],
+      *,
+      highlight_col: int | None = None,
+      anim_role: str | None = "visual",
+  ) -> Any:
+    """Create a publication-grade 3-line native PowerPoint table (NO ugly vertical gridlines or blue fill)."""
+    n_cols = max(1, len(headers))
+    n_rows = 1 + len(rows)
+    tbl_shape = self.slide.shapes.add_table(n_rows, n_cols, px(x), px(y), px(w), px(h))
+    tbl = tbl_shape.table
+    tbl.first_row = False
+    tbl.horz_banding = False
+    tbl.vert_banding = False
+
+    # Distribute widths: first column slightly wider for metric/label names
+    if n_cols >= 3:
+      first_w = w * 0.28
+      rest_w = (w - first_w) / (n_cols - 1)
+      widths = [first_w] + [rest_w] * (n_cols - 1)
+    else:
+      widths = [w / n_cols] * n_cols
+    for ci, cw in enumerate(widths):
+      tbl.columns[ci].width = px(cw)
+
+    row_h_header = min(72.0, h * 0.19)
+    row_h_body = max(44.0, (h - row_h_header) / max(1, len(rows)))
+    tbl.rows[0].height = px(row_h_header)
+    for ri in range(1, n_rows):
+      tbl.rows[ri].height = px(row_h_body)
+
+    cjk_body, lat_body = self.font_pair("body")
+    cjk_hdr, lat_hdr = self.font_pair("serif")
+
+    def _style_cell_borders(cell: Any, top_hex: str | None, top_pt: float, bot_hex: str | None, bot_pt: float) -> None:
+      tcPr = cell._tc.get_or_add_tcPr()
+      for side in ("a:lnL", "a:lnR", "a:lnT", "a:lnB"):
+        for old in list(tcPr.findall(qn(side))):
+          tcPr.remove(old)
+      # Strict OOXML a:tcPr schema order: lnL, lnR, lnT, lnB MUST precede solidFill/noFill!
+      lnL = parse_xml(f'<a:lnL {nsdecls("a")} w="0"><a:noFill/></a:lnL>')
+      lnR = parse_xml(f'<a:lnR {nsdecls("a")} w="0"><a:noFill/></a:lnR>')
+      if top_hex and top_pt > 0:
+        w_emu = int(round(top_pt * 12700))
+        lnT = parse_xml(f'<a:lnT {nsdecls("a")} w="{w_emu}"><a:solidFill><a:srgbClr val="{top_hex.lstrip("#").upper()}"/></a:solidFill></a:lnT>')
+      else:
+        lnT = parse_xml(f'<a:lnT {nsdecls("a")} w="0"><a:noFill/></a:lnT>')
+      if bot_hex and bot_pt > 0:
+        w_emu = int(round(bot_pt * 12700))
+        lnB = parse_xml(f'<a:lnB {nsdecls("a")} w="{w_emu}"><a:solidFill><a:srgbClr val="{bot_hex.lstrip("#").upper()}"/></a:solidFill></a:lnB>')
+      else:
+        lnB = parse_xml(f'<a:lnB {nsdecls("a")} w="0"><a:noFill/></a:lnB>')
+      for idx_ln, node_ln in enumerate((lnL, lnR, lnT, lnB)):
+        tcPr.insert(idx_ln, node_ln)
+
+    for ci, htxt in enumerate(headers):
+      cell = tbl.cell(0, ci)
+      is_hi = (highlight_col is not None and ci == int(highlight_col))
+      if is_hi:
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = self.c.acc_soft
+      else:
+        cell.fill.background()
+      _style_cell_borders(cell, self.c.ink_hx, 2.0, self.c.ink_hx, 1.2)
+      cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+      cell.margin_left = px(12)
+      cell.margin_right = px(12)
+      p = cell.text_frame.paragraphs[0]
+      p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
+      r = p.add_run()
+      r.text = str(htxt)
+      r.font.size = Pt(14.5)
+      r.font.bold = True
+      r.font.color.rgb = self.c.acc if is_hi else self.c.ink
+      _set_run_fonts_and_spacing(r, cjk_hdr, lat_hdr, spc=20)
+
+    for ri, rvals in enumerate(rows):
+      is_last = (ri == len(rows) - 1)
+      for ci in range(n_cols):
+        cell = tbl.cell(ri + 1, ci)
+        val = str(rvals[ci]) if ci < len(rvals) else ""
+        is_hi = (highlight_col is not None and ci == int(highlight_col))
+        if is_hi:
+          cell.fill.solid()
+          cell.fill.fore_color.rgb = self.c.acc_soft
+        else:
+          cell.fill.background()
+        _style_cell_borders(cell, None, 0.0, self.c.ink_hx if is_last else self.c.line_hx, 1.8 if is_last else 0.6)
+        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+        cell.margin_left = px(12)
+        cell.margin_right = px(12)
+        p = cell.text_frame.paragraphs[0]
+        p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
+        r = p.add_run()
+        r.text = val
+        r.font.size = Pt(13.5 if len(rows) <= 5 else 12.0)
+        r.font.bold = (ci == 0 or is_hi)
+        r.font.color.rgb = self.c.acc if is_hi else (self.c.ink if ci == 0 else self.c.muted)
+        _set_run_fonts_and_spacing(r, cjk_body, lat_body)
+
+    self.anim.record(tbl_shape, anim_role, group=1, effect_hint="fade")
+    return tbl_shape

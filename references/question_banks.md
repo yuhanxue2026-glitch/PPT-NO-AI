@@ -1,17 +1,16 @@
-# 统一 10 题一次性问卷与一键直出规则
+# PPT — No AI v2.0 统一 10 题一次性问卷与直出规则
 
-## 核心执行协议（适配全部中美大模型 · 防空转）
-1. **不再区分多档模式**：收到用户的一句话选题后，**一次性直接输出以下全部 10 道选择题**，让用户单回合一次答完即可进入全自动生成 `.pptx`。
-2. **Q1 统一归口基础信息 + 自动预填**：所有基础元数据（主题/副标题、汇报人或小组成员姓名、学校·学院·课程/单位、日期）全部统一放进 **Q1**，绝不拆成零碎问题；AI 先从用户首句中自动提取并预填已知字段，只提示用户补充空缺项（留空即用干净默认值）。
-3. **支持极简回复与一键直出**：每题首项标记 `(推荐默认)`；用户可一次回复如 `1:人工智能伦理/张三/计算机学院 2A 3C 4B 5D 6A 7A 8B 9A 10A`，或直接回复 **`一键生成` / `全默认`** 立即按默认项直出 `.pptx`。
-4. **出完 10 题必须立刻停手**：输出完 10 道题后，**严禁再调用任何工具**，立刻结束本轮对话等待用户一次性回复。
+## 核心执行协议（防空转）
+1. **单回合一次性输出全部 10 题**：收到选题后不拆分多轮追问，也不提前读脚本/色板库，先从首句自动提取预填 Q1 后立即输出下方 10 题。
+2. **极简回复 & 一键直出**：每题首项标 `(推荐默认)`；用户可简写如 `1:城市更新/林知行/建筑学院 2A 3C 4B 5B 6A 7C 8B 9A 10A`，或直接回 **`一键生成` / `全默认`**。
+3. **出完 10 题立刻停手**：禁止再调任何工具，等待用户回复后进入 Stage 2 单行命令直出 `.pptx`。
 
 ---
 
-## 统一 10 题标准问卷（单轮一次性输出）
+## 统一 10 题标准问卷
 
-- **Q1 · 基础信息包（统一归口，已从首句预填，缺项一行补充或回「默认」略过）**
-  - **主题（及副标题）** / **汇报人或小组成员姓名** / **学校·学院·课程（或单位）** / **日期**
+- **Q1 · 基础信息包（已按首句预填，缺项一行补充或回默认）**
+  - 主题（及副标题） / 汇报人或小组成员姓名 / 学校·学院·课程或单位 / 日期
 - **Q2 (`scenario`) 汇报场景与受众**
   - `A. (推荐默认) 大学课程常规展示 / 期末大作业`
   - `B. 学术课题组会 / 文献精读`
@@ -20,37 +19,60 @@
   - `E. 党团思政 / 政务专题汇报`
   - `F. 英文学术 Seminar / 国际会议`
 - **Q3 (`register`) 文稿腔调与语域**
-  - `A. (推荐默认) 按 Q2 场景自动匹配地道语域`
-  - `B. 严谨规范官话（党建思政 / 公文报告）`
-  - `C. 深度学术思辨（问题→方法→证据→局限）`
-  - `D. 金字塔结论先行（咨询 / 竞赛路演）`
-  - `E. 轻松通俗故事感（通识分享 / 社团路演）`
+  - `A. (推荐默认) 按 Q2 自动匹配`（详见 `register_profiles.md`）
+  - `B. 严谨规范官话（cn-party-civic）`
+  - `C. 深度学术思辨（cn-academic-group / cn-thesis-defense）`
+  - `D. 金字塔结论先行（cn-biz-consulting / cn-comp-pitch）`
+  - `E. 轻松通俗故事感（casual-creative）`
 - **Q4 (`page_budget`) 页数规模与汇报时长**
-  - `A. 精炼版 8–12 页（约 3–5 分钟）`
-  - `B. (推荐默认) 标准版 14–18 页（约 8–10 分钟）`
-  - `C. 深度版 20–26 页（约 12–15 分钟）`
-- **Q5 (`style_family`) 视觉色系风格（对接 70 套 · 11 大色系族）**
-  - `A. (推荐默认) 按学科智能精选`（自动匹配 `eastern-civic` / `hardcore-tech` / `competition-gold` 等）
-  - `B. 世界名画高定`（`--family world-paintings-master`：宋明青绿/敦煌/浮世绘/威尼斯/巴洛克）
-  - `C. 世界建筑艺术`（`--family world-architecture-art`：国家大剧院/圣家堂/古根海姆/伏见稻荷/班夫）
-  - `D. 顶级企业设计语言`（`--family top300-enterprise-design`：劳力士/无印/徕卡/伊索/小米/华为/Figma）
-  - `E. 顶级期刊纯净学术`（`--family academic-journal` 或 `international-academic`：Nature/Science/IEEE/牛津/常春藤）
-  - `F. 极简/纪实/先锋格调`（`--family swiss-consulting` / `documentary-field` / `avant-youth` / `hardcore-tech` / `eastern-civic` / `competition-gold`）
-- **Q6 (`theme_rhythm`) 全篇明暗基调**
-  - `A. (推荐默认) 昼夜交替叙事（浅底承文 + 高潮深色剧场）`
-  - `B. 全篇浅色护眼（明亮纸感，适合白天教室 / 打印）`
-  - `C. 全篇深色剧场（强视觉冲击，适合路演 / 发布会）`
-- **Q7 (`target_player`) 放映软件与动效兼容**
-  - `A. (推荐默认) Microsoft PowerPoint（启用原生平滑切换 Morph + 60 项五段式自动抽签特效）`
-  - `B. WPS Office（自动过滤不兼容 Morph，全稳态原生特效 + 轻量 GIF）`
-- **Q8 (`editable_titles`) 标题字效与二次修改空间**
-  - `A. (推荐默认) 封面/章节用高定艺术字 PNG + 正文 100% 纯文本框可改`
-  - `B. 全篇 100% 纯文本框（连封面与章节大字也能在 PPT 里直接改字）`
+  - `A. 精炼版 8–12 页（3–5 分钟，≥ 6 种版式）`
+  - `B. (推荐默认) 标准版 14–18 页（8–10 分钟，≥ 8 种版式）`
+  - `C. 深度版 20–26 页（12–15 分钟，≥ 10 种版式）`
+- **Q5 (`style_family`) 视觉美学流派（10 大去 AI 味流派 × 7 套 = 70 套色板）**
+  - `A. (推荐默认) 按学科智能精选`
+  - `B. editorial-magazine` — Monocle / FT 鲑鱼纸 / 纽约客 / Kinfolk / Cereal（默认外框：`editorial_minimal`）
+  - `C. swiss-modernism` — 苏黎世信号橙 / 巴塞尔克莱因蓝 / 包豪斯 / ETH 旗红（默认外框：`swiss_index`）
+  - `D. architectural-monograph` — 安藤清水混凝土 / 卒姆托 / 斯卡帕 / 隈研吾（默认外框：`museum_placard`）
+  - `E. eastern-epigraphy` — 北宋汝窑天青 / 敦煌赭石 / 西泠金石 / 京都和纸（默认外框：`vertical_rail`）
+  - `F. keynote-industrial` — Dieter Rams 博朗灰 / 徕卡哑黑 / 深空钛灰 / 极星（默认外框：`bottom_ticker`）
+  - `G. academic-prestige` — Nature / 牛津典藏蓝 / 剑桥暗红 / MIT / 柳叶刀 / IEEE（默认外框：`swiss_index`）
+  - `H. cinema-documentary` — 柯达金胶片 / 国家地理 / 马格南银盐 / 电影青橙（默认外框：`full_bleed_cinema`）
+  - `I. bold-poster-studio` — 焦黑烈焰橙 / 电光钴蓝 / 东京酸性柠黄 / 孔版珊瑚（默认外框：`full_bleed_cinema`）
+  - `J. museum-botanical` — 邱园苔藓 / 大英博物羊皮 / 维米尔群青 / 维也纳分离派（默认外框：`museum_placard`）
+  - `K. executive-consulting` — 战略深海蓝 / 日内瓦私行 / 华尔街松绿 / 伦敦董事会（默认外框：`bottom_ticker`）
+- **Q6 (`palette_rhythm`) 全篇明暗与主色满铺节奏**
+  - `A. (推荐默认) editorial_wave` — 约 60% 浅底 + 25% 深底 + 15% `hero` 主色满铺破章
+  - `B. light_clean` — 约 85% 明亮浅底 + 15% `hero` 章节/宣言冲击页
+  - `C. dark_keynote` — 约 85% 深邃暗场 + 15% `hero` 章节/宣言冲击页
+  - `D. strict_light` — 100% 纯浅色（适合日间教室或打印）
+  - `E. strict_dark` — 100% 纯深色（适合路演剧场大屏）
+- **Q7 (`transition_preset` / `player`) 放映软件与转场导演流**
+  - `A. (推荐默认) cinema_morph` — Keynote 级平滑全能王（含 Morph + 景深推进）
+  - `B. ae_motion_graphics` — AE 动效宣传片（穿洞巨字 + 6 条色带 + 零停顿两段桥接）
+  - `C. editorial_magazine` — 顶级纸刊画册（丝绸垂帘 + 双开书卷 + 单角翻页 + 拍立得）
+  - `D. spatial_3d_stage` — 3D 空间展台（动态内容立方体 + 博物馆画廊 + 3D 翻牌）
+  - `E. dramatic_theater` — 剧场大幕仪式（对开巨门 + 大幕 + 黑场收束，适合答辩/大演讲）
+  - `F. restraint_exec` — 战略咨询与顶刊克制流（580ms 利落推镜 + 低噪高效率）
+  - `G. WPS 兼容 (--player wps)` — 自动映射为全稳态原生转场（无 Morph 降级闪烁）
+  - *(进阶可选：`tunnel_parallax` / `kinetic_swiss` / `liquid_art` / `tech_sci_fi`)*
+- **Q8 (`editable_titles`) 标题字效与二次修改度**
+  - `A. (推荐默认) 仅东方流派封面/卷轴启用书法艺术字 PNG，其余 100% 可改文本框`
+  - `B. 全篇 100% 纯文本框（追加 --editable-titles）`
 - **Q9 (`source_and_citation`) 内容来源与引注规范**
-  - `A. (推荐默认) AI 围绕主题撰写精炼内容 + GB/T 7714 规范引注与末页文献`
-  - `B. 基于我随后粘贴的论文 / 提纲 / 评分标准原文提炼`
+  - `A. (推荐默认) 主题精炼撰写 + GB/T 7714 规范引注与末页文献`
+  - `B. 基于用户粘贴的论文 / 提纲 / 评分标准提炼`
   - `C. 英文学术引注（APA 7th / IEEE）`
-  - `D. 简洁汇报（仅页脚简标来源，不单设参考文献页）`
-- **Q10 (`extra_notes`) 特殊要求或避讳（选填）**
-  - `A. (推荐默认) 无特别要求，答完直接一路自动生成 .pptx`
-  - `B. 自定义补充（如必含案例、评分要点、禁用配色/话术，或额外导出讲稿/视频）`
+  - `D. 简洁汇报（仅页脚来源，不单设文献页）`
+- **Q10 (`extra_notes`) 特殊要求或额外交付（选填）**
+  - `A. (推荐默认) 无，直接生成 .pptx`
+  - `B. 自定义补充（必含案例、评分点、禁用词、指定 `--chrome` / `--cinema-bridges`、额外导出 HTML/PDF/讲稿/视频）`
+
+---
+
+## 快捷 CLI 映射速查
+- Q5 → `--family <ID>`（旧名如 `eastern-civic` / `hardcore-tech` / `swiss-consulting` / `world-paintings-master` 均自动兼容）
+- Q6 → `--palette-rhythm editorial_wave|light_clean|dark_keynote|strict_light|strict_dark`
+- Q7 → `--transition-preset <预设ID>`（选 G 追加 `--player wps`；若需炸裂两段式章间转场加 `--cinema-bridges chapters`）
+- Q8 → 选 B 追加 `--editable-titles`
+- 可选外框覆写 → `--chrome auto|editorial_minimal|swiss_index|vertical_rail|bottom_ticker|museum_placard|full_bleed_cinema`
+- 可选页内入场动画 → `--anim-mode auto|stagger|click|none`

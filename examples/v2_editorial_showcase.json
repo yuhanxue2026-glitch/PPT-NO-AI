@@ -1,0 +1,459 @@
+{
+  "deck_title": "城市更新的尺度：从空间改造到社区共生",
+  "template_id": "08-monocle-olive",
+  "style_family": "editorial-magazine",
+  "chrome_style": "editorial_minimal",
+  "transition_preset": "editorial_magazine",
+  "palette_rhythm": "editorial_wave",
+  "anim_mode": "stagger",
+  "target_player": "office",
+  "register": "cn-course-general",
+  "slides": [
+    {
+      "slide_num": 1,
+      "archetype": "cover_editorial_split",
+      "theme": "light",
+      "section": "封面 · 专刊导言",
+      "footnote": "建筑与城市规划学院 · 城市更新专题研讨",
+      "speaker": "林知行",
+      "notes": "各位老师、同学大家好。今天以纸刊专题的视角探讨城市更新的尺度转向：当推土机退场，街区如何从物理翻新走向社区共生。",
+      "content": {
+        "eyebrow": "URBAN REGENERATION  ·  ISSUE 04",
+        "issue_tag": "2026.04",
+        "hero_title": "城市更新的尺度\n走向社区共生",
+        "subtitle": "告别大拆大建之后，以人尺重构存量街区的温度、秩序与公共性",
+        "meta_line": "林知行  ·  城市规划与建筑研讨  ·  2026 年 4 月"
+      }
+    },
+    {
+      "slide_num": 2,
+      "archetype": "section_hero",
+      "theme": "hero",
+      "section": "01 · 空间尺度转向",
+      "footnote": "[1] Jacobs J. The Death and Life of Great American Cities (1961).",
+      "speaker": "林知行",
+      "notes": "第一章聚焦观念转型：从高耸巨构转向步行 5 分钟可达的日常街区尺度，重点看街道活力与居民留驻。",
+      "content": {
+        "section_num": "01",
+        "eyebrow": "CHAPTER ONE  ·  RECALIBRATING SCALE",
+        "title": "空间再造的尺度转向",
+        "subtitle": "当城市进入存量时代，更新的核心问题从“能建多高”变为“能留多少人”。",
+        "preview_points": [
+          "街道眼理论与低层高密肌理的复兴",
+          "老旧住区从单点立面粉刷转向公共空间缝合",
+          "以微改造保护在地商业与多代际邻里网络"
+        ]
+      }
+    },
+    {
+      "slide_num": 3,
+      "archetype": "big_statement",
+      "theme": "dark",
+      "section": "01 · 核心命题",
+      "footnote": "[1] 简·雅各布斯《美国大城市的死与生》  [2] 扬·盖尔《人性化的城市》",
+      "speaker": "林知行",
+      "notes": "城市的活力来自陌生人之间的自然相遇。只有当街道尺度让人愿意停留，更新才算真正发生。",
+      "content": {
+        "eyebrow": "MANIFESTO  ·  核心命题",
+        "statement": "好的城市更新不是抹去旧褶皱，而是让**日常相遇**重新在街角发生。",
+        "attribution": "综合雅各布斯“街道眼”与盖尔“步行尺度”观察框架 [1][2]",
+        "supporting_stat": {
+          "value": "400m",
+          "label": "社区日常交往舒适步行半径"
+        }
+      }
+    },
+    {
+      "slide_num": 4,
+      "archetype": "editorial_gallery",
+      "theme": "light",
+      "section": "01 · 街区切片",
+      "footnote": "[3] 上海市规划资源局《“15分钟社区生活圈”规划导则》(2024).",
+      "speaker": "林知行",
+      "notes": "一处成功改造的街角通常具备三个特征：底层界面的通透性、可随时落座的灰空间，以及兼容全龄的慢行步道。",
+      "content": {
+        "image_side": "left",
+        "eyebrow": "FIELD NOTE  ·  街角微空间",
+        "title": "打开围墙之后的\n三层公共界面",
+        "lead": "拆掉封闭护栏并非简单扩绿，而是重新缝合私密住区与开放街道之间的过渡地带，让日常停留具备安全感与归属感 [3]。",
+        "caption": "示意图位：街角骑楼与口袋公园复合界面",
+        "points": [
+          {
+            "heading": "通透的底层立面",
+            "body": "连续小尺度橱窗与外摆位替代实心围墙，自然延长街道夜间灯火。"
+          },
+          {
+            "heading": "可停留的灰空间",
+            "body": "挑檐、树荫与长凳构成半室外客厅，照顾老人休憩与儿童看护。"
+          },
+          {
+            "heading": "连续的慢行铺装",
+            "body": "抬高人行过街节点并消除高差，把街道优先权还给步行与骑行者。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 5,
+      "archetype": "three_pillars",
+      "theme": "light",
+      "section": "01 · 评估框架",
+      "footnote": "[4] 住房城乡建设部《关于在实施城市更新行动中防止大拆大建问题的通知》(2021).",
+      "speaker": "林知行",
+      "notes": "住建部通知明确了防止大拆大建的底线。我们提炼出空间、文化、经济三维尺度的评估框架。",
+      "content": {
+        "eyebrow": "EVALUATION FRAMEWORK  ·  三维更新尺",
+        "title": "衡量存量更新的三项标尺",
+        "subtitle": "跳出单一面积指标，兼顾物理耐久性、记忆延续与长期运维自平衡 [4]",
+        "pillars": [
+          {
+            "kicker": "SPATIAL  ·  空间维度",
+            "title": "以步行舒适度替代车行宽幅",
+            "body": "优先打通断头慢行道，增补口袋公园与无障碍坡道；将建筑退界转化为共享院落，在不大幅增加容积率的前提下提升有效公共空间占比。",
+            "footer_tag": "15 分钟生活圈"
+          },
+          {
+            "kicker": "CULTURAL  ·  记忆维度",
+            "title": "以织补修缮替代整片清退",
+            "body": "保留原有街巷肌理、百年乔木与工业遗产构筑物，通过功能置换植入书店、工坊与社区展厅，避免“千城一面”的仿古文旅化包装。",
+            "footer_tag": "在地肌理留存"
+          },
+          {
+            "kicker": "CIVIC  ·  运维维度",
+            "title": "以持续现金流替代一次拨款",
+            "body": "建立公共空间公益收益反哺机制，引导低租金文化商户与便民服务业态共生，确保改造竣工三年后依然具备自我维护与迭代能力。",
+            "footer_tag": "全周期可持续"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 6,
+      "archetype": "scroll_timeline",
+      "theme": "light",
+      "section": "01 · 制度演进",
+      "footnote": "[4] 住建部建科〔2021〕63号  [5] 国务院《关于持续推进城市更新行动的意见》(2025).",
+      "speaker": "林知行",
+      "notes": "从 2015 年中央城市工作会议确立双修方向，到 2025 年持续推进城市更新行动，制度逻辑实现了从增量开发向存量精治的跃迁。",
+      "content": {
+        "eyebrow": "POLICY TRAJECTORY  ·  三阶段脉络",
+        "title": "中国城市更新的制度演进",
+        "subtitle": "十年间政策重心从外延扩张全面转向精细化存量治理",
+        "items": [
+          {
+            "period": "2015–2020 · 理念破冰",
+            "heading": "“城市双修”与试点探索",
+            "body": "提出生态修复与城市修补并重，多地启动老旧小区与历史街区微改造试点，首次系统回应增量见顶后的品质短板。"
+          },
+          {
+            "period": "2021–2024 · 底线立规",
+            "heading": "严禁大拆大建与地方立法",
+            "body": "国家明确拆建比、搬迁比约束红线 [4]，北京、上海、深圳等地相继出台城市更新条例，理顺产权协商与多元出资规则。"
+          },
+          {
+            "period": "2025–2030 · 持续精治",
+            "heading": "体检先行与可持续运营",
+            "body": "健全“先体检、后更新”闭环机制 [5]，推动财政补贴、长期信贷与社区共治基金协同，走向韧性化常态维护。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 7,
+      "archetype": "donut_breakdown",
+      "theme": "dark",
+      "section": "01 · 资金结构",
+      "footnote": "注：资金比例为典型复合型微更新项目示范测算口径（非单城统计公报）。",
+      "speaker": "林知行",
+      "notes": "可持续更新离不开多元资本结构。示例测算显示，单一财政托底难以长久，需撬动社会运营资本与产权人出资形成共担。",
+      "content": {
+        "eyebrow": "CAPITAL MIX  ·  示范测算结构",
+        "title": "典型微更新项目的资金构成",
+        "center_value": "100%",
+        "center_label": "多元共担资金池",
+        "segments": [
+          {
+            "name": "政府专项与财政引导",
+            "value": 34,
+            "pct_text": "34%",
+            "desc": "用于地下管网、市政慢行与无障碍等纯公益底座改造。"
+          },
+          {
+            "name": "专业运营商与社会资本",
+            "value": 28,
+            "pct_text": "28%",
+            "desc": "通过 15–20 年特许经营权回收商业配套与空间装修投入。"
+          },
+          {
+            "name": "政策性银行长期低息贷",
+            "value": 22,
+            "pct_text": "22%",
+            "desc": "匹配存量资产长回报周期，平抑前期资金错配压力。"
+          },
+          {
+            "name": "原产权人及社区基金",
+            "value": 16,
+            "pct_text": "16%",
+            "desc": "以加装电梯分摊、维修资金与共享车位收益形成长效绑定。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 8,
+      "archetype": "section_hero",
+      "theme": "hero",
+      "section": "02 · 社群共治实践",
+      "footnote": "[6] 何深静等《社区营造与包容性城市更新研究》.",
+      "speaker": "林知行",
+      "notes": "第二章进入核心议题：物理改造只是上半场，如何避免原住民被高租金挤出、重建邻里共同体才是下半场的关键。",
+      "content": {
+        "section_num": "02",
+        "eyebrow": "CHAPTER TWO  ·  CIVIC CO-GOVERNANCE",
+        "title": "从物理更新到社群共治",
+        "subtitle": "警惕精致化“绅士化”排斥，让居民成为街区决策、建造与维护的真正主体。",
+        "preview_points": [
+          "传统清退改造与渐进式微更新的六维对照",
+          "四个典型街区的留改拆与运维档案切片",
+          "把短期竣工验收转为长期居民满意度追踪"
+        ]
+      }
+    },
+    {
+      "slide_num": 9,
+      "archetype": "versus_matrix",
+      "theme": "light",
+      "section": "02 · 范式对照",
+      "footnote": "[4] 住建部建科〔2021〕63号  [6] 学术综合比较框架.",
+      "speaker": "林知行",
+      "notes": "两类更新范式最本质的区别不在于预算高低，而在于是否承认原住民的生活经验也是空间生产的重要资产。",
+      "content": {
+        "eyebrow": "PARADIGM SHIFT  ·  两种路径对照",
+        "title": "大拆大建与渐进式微更新对比",
+        "left_title": "传统大拆大建",
+        "left_badge": "旧范式",
+        "right_title": "渐进式微更新",
+        "right_badge": "共生范式",
+        "center_label": "VS",
+        "left_items": [
+          {
+            "title": "土地一次性清零",
+            "desc": "高额拆迁补偿推高开发成本，迫使后期追求高溢价商业。"
+          },
+          {
+            "title": "单向自上而下决策",
+            "desc": "居民仅在公示末期获知方案，易引发抵触与长期邻里失语。"
+          },
+          {
+            "title": "社群关系被迫断裂",
+            "desc": "原住民异地安置，老手艺、小餐馆与熟人互助网随之消失。"
+          },
+          {
+            "title": "竣工即终点的考核",
+            "desc": "重开幕节点轻运营反馈，数年后易出现空置与二次衰败。"
+          }
+        ],
+        "right_items": [
+          {
+            "title": "小尺度分期织补",
+            "desc": "优先解决漏水、适老与消防痛点，以低扰动方式渐进改善。"
+          },
+          {
+            "title": "驻地规划师共议",
+            "desc": "开设街角议事厅与样板间，把需求调研前置到图纸之前。"
+          },
+          {
+            "title": "业态分层包容留驻",
+            "desc": "设置便民平价底商配比，保护菜场、修补铺与社区书房共存。"
+          },
+          {
+            "title": "陪伴式长周期运维",
+            "desc": "建立季度使用后评估机制，随人口结构动态调整空间功能。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 10,
+      "archetype": "polaroid_stack",
+      "theme": "light",
+      "section": "02 · 案例档案",
+      "footnote": "案例梳理依据各市公开城市更新实践与规划志档案 [3][7]。",
+      "speaker": "林知行",
+      "notes": "四个不同气候与肌理的城市案例共同证明：只有扎根在地文化与真实需求，更新空间才会有持续生命力。",
+      "content": {
+        "style": "clean_grid",
+        "eyebrow": "CASE ARCHIVE  ·  四城样本",
+        "title": "典型微更新街区实践档案",
+        "subtitle": "跨城市比较留存策略、空间介入手法与社区参与机制",
+        "cards": [
+          {
+            "tag": "SHANGHAI · 里弄",
+            "title": "弄堂共享客厅",
+            "desc": "腾退边角违建置入社区食堂与自习室，保留原住民晒衣与晨谈尺幅。"
+          },
+          {
+            "tag": "CHENGDU · 老巷",
+            "title": "院落微绿织补",
+            "desc": "联动居民拆除冗余围栏，把竹荫茶铺与口袋花园缝入老街巷道。"
+          },
+          {
+            "tag": "BEIJING · 胡同",
+            "title": "共生院渐进修缮",
+            "desc": "推行申请式腾退与建筑师驻院设计，在四合院内实现厨卫现代化。"
+          },
+          {
+            "tag": "SUZHOU · 历史片区",
+            "title": "水巷慢行缝合",
+            "desc": "修复临水驳岸并嵌入非遗工坊，兼顾居民日常买菜与低密度游览。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 11,
+      "archetype": "bar_ranking_chart",
+      "theme": "light",
+      "section": "02 · 使用后评估",
+      "footnote": "注：分值为典型社区更新使用后评估（POE）维度权重示范评分，满分 100。",
+      "speaker": "林知行",
+      "notes": "居民最敏感的并非宏大立面，而是步行安全、适老设施、社区食堂与雨污整治这些日常高频体验。",
+      "content": {
+        "eyebrow": "POST-OCCUPANCY  ·  感知优先级",
+        "title": "居民对各类微更新措施的满意权重",
+        "chart": {
+          "unit": "分",
+          "title": "使用后评估（POE）示范得分",
+          "items": [
+            { "label": "适老坡道与加梯", "value": 92, "highlight": true },
+            { "label": "夜间照明与慢行", "value": 88 },
+            { "label": "雨污管网翻新", "value": 84 },
+            { "label": "社区食堂与托育", "value": 81 },
+            { "label": "口袋公园与座椅", "value": 76 },
+            { "label": "建筑外立面涂装", "value": 58 }
+          ]
+        },
+        "hero_stat": {
+          "value": "+34分",
+          "label": "高频民生设施相对纯立面翻新感知溢价"
+        },
+        "takeaways": [
+          {
+            "title": "先里子，后面子",
+            "body": "地下管网、照明与适老化带来最高日常获得感，应优先配置预算。"
+          },
+          {
+            "title": "低成本高粘性",
+            "body": "街角座椅、遮阳棚与共享书架投入小，却最易激发跨代际交流。"
+          },
+          {
+            "title": "持续倾听偏差",
+            "body": "改造后半年应开展二次回访，及时纠偏噪音、停车与夜间安全盲点。"
+          }
+        ]
+      }
+    },
+    {
+      "slide_num": 12,
+      "archetype": "summary_takeaways",
+      "theme": "dark",
+      "section": "结语 · 核心结论",
+      "footnote": "城市更新是一场关于时间与信任的长期治理。",
+      "speaker": "林知行",
+      "notes": "总结四条核心原则：守尺度、护记忆、算长账、促共议。真正好的更新，几年后再回去依然有烟火气。",
+      "content": {
+        "eyebrow": "SUMMARY  ·  核心结论",
+        "title": "走向共生型城市更新的四条准则",
+        "takeaways": [
+          {
+            "num": "01",
+            "heading": "把人尺度置于视觉奇观之上",
+            "body": "以步行 5–15 分钟日常路径为单元组织空间，克制无效广场与过宽车行道。"
+          },
+          {
+            "num": "02",
+            "heading": "优先保护社会网络与便民商业",
+            "body": "通过阶梯租金与公益配比保留菜场、修补铺等毛细血管，避免街区空心化。"
+          },
+          {
+            "num": "03",
+            "heading": "先算全周期运维账再动工图纸",
+            "body": "将公共空间收益与长期低息融资前置联动，告别重建设轻维护惯性。"
+          },
+          {
+            "num": "04",
+            "heading": "以驻地共议取代事后单向公示",
+            "body": "建立社区规划师与居民理事会常态协商机制，让信任成为空间的一部分。"
+          }
+        ],
+        "cta_kicker": "NEXT STEP  ·  田野倡议",
+        "cta_title": "从家门口的一百米开始",
+        "cta_body": "选定一条日常必经的街道，记录早晚三个时段的停留点、高差障碍与树荫缺口，用一张手绘清单开启微更新提案。",
+        "cta_meta": "URBAN STUDY  ·  2026"
+      }
+    },
+    {
+      "slide_num": 13,
+      "archetype": "gif_ending",
+      "theme": "hero",
+      "section": "封底 · 致谢",
+      "footnote": "",
+      "speaker": "林知行",
+      "notes": "感谢各位老师和同学的聆听，欢迎就具体街区案例与资金机制交流讨论。",
+      "content": {
+        "eyebrow": "FINALE  ·  感谢聆听",
+        "hero_title": "让城市保留呼吸",
+        "subtitle": "敬请各位老师与同仁批评指正",
+        "credits_lines": ["林知行 · 城市规划专题", "建筑与城市规划学院", "2026 年 4 月"],
+        "footer_line": "Q & A  ·  URBAN REGENERATION MONOGRAPH  ·  ISSUE 04"
+      }
+    },
+    {
+      "slide_num": 14,
+      "archetype": "references_grid",
+      "theme": "light",
+      "section": "附录 · 参考文献",
+      "footnote": "遵循 GB/T 7714-2015 著录格式整理。",
+      "speaker": "林知行",
+      "notes": "本页汇总了本报告引用的经典著作、政策文件与学术期刊文献。",
+      "content": {
+        "eyebrow": "REFERENCES  ·  参考文献",
+        "title": "参考文献与政策文件依据",
+        "items": [
+          {
+            "num": "[1]",
+            "citation": "Jacobs J. The Death and Life of Great American Cities[M]. New York: Random House, 1961."
+          },
+          {
+            "num": "[2]",
+            "citation": "Gehl J. Cities for People[M]. Washington, DC: Island Press, 2010."
+          },
+          {
+            "num": "[3]",
+            "citation": "上海市规划和自然资源局. “15分钟社区生活圈”规划导则[Z]. 上海, 2024."
+          },
+          {
+            "num": "[4]",
+            "citation": "住房和城乡建设部. 关于在实施城市更新行动中防止大拆大建问题的通知(建科〔2021〕63号)[Z]. 北京, 2021."
+          },
+          {
+            "num": "[5]",
+            "citation": "中共中央办公厅, 国务院办公厅. 关于持续推进城市更新行动的意见[Z]. 北京, 2025."
+          },
+          {
+            "num": "[6]",
+            "citation": "何深静, 等. 社区营造与包容性城市更新: 理论框架与实践路径[J]. 城市规划学刊, 2022(4): 45-53."
+          },
+          {
+            "num": "[7]",
+            "citation": "阳建强. 中国城市更新的理论重构与制度转型[J]. 城市规划, 2023, 47(1): 12-21."
+          },
+          {
+            "num": "[8]",
+            "citation": "伍江. 高密度城市存量更新中的公共空间营造[J]. 建筑学报, 2021(8): 1-7."
+          }
+        ]
+      }
+    }
+  ]
+}
