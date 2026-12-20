@@ -19,8 +19,10 @@
       "name_zh": "平滑切换·对象级",
       "xml_kind": "p159_morph",
       "tag": "p159:morph",
-      "attrs": { "option": "byObject" },
-      "default_dur_ms": 850,
+      "attrs": {
+        "option": "byObject"
+      },
+      "default_dur_ms": 1500,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -32,8 +34,10 @@
       "name_zh": "平滑切换·词组重组",
       "xml_kind": "p159_morph",
       "tag": "p159:morph",
-      "attrs": { "option": "byWord" },
-      "default_dur_ms": 950,
+      "attrs": {
+        "option": "byWord"
+      },
+      "default_dur_ms": 1700,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -45,8 +49,10 @@
       "name_zh": "平滑切换·单字拆解",
       "xml_kind": "p159_morph",
       "tag": "p159:morph",
-      "attrs": { "option": "byChar" },
-      "default_dur_ms": 1000,
+      "attrs": {
+        "option": "byChar"
+      },
+      "default_dur_ms": 1850,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 3,
@@ -58,8 +64,10 @@
       "name_zh": "无限画布·向左平移",
       "xml_kind": "p14",
       "tag": "p14:pan",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 720,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1350,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -71,8 +79,10 @@
       "name_zh": "无限画布·向右平移",
       "xml_kind": "p14",
       "tag": "p14:pan",
-      "attrs": { "dir": "r" },
-      "default_dur_ms": 720,
+      "attrs": {
+        "dir": "r"
+      },
+      "default_dur_ms": 1350,
       "wps_fallback": "push_r",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -84,8 +94,10 @@
       "name_zh": "无限画布·向上平移",
       "xml_kind": "p14",
       "tag": "p14:pan",
-      "attrs": { "dir": "u" },
-      "default_dur_ms": 720,
+      "attrs": {
+        "dir": "u"
+      },
+      "default_dur_ms": 1350,
       "wps_fallback": "push_u",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -97,8 +109,10 @@
       "name_zh": "无限画布·向下平移",
       "xml_kind": "p14",
       "tag": "p14:pan",
-      "attrs": { "dir": "d" },
-      "default_dur_ms": 720,
+      "attrs": {
+        "dir": "d"
+      },
+      "default_dur_ms": 1350,
       "wps_fallback": "push_d",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -110,8 +124,11 @@
       "name_zh": "电影揭示·向左擦亮",
       "xml_kind": "p14",
       "tag": "p14:reveal",
-      "attrs": { "dir": "l", "thruBlk": "0" },
-      "default_dur_ms": 920,
+      "attrs": {
+        "dir": "l",
+        "thruBlk": "0"
+      },
+      "default_dur_ms": 1550,
       "wps_fallback": "wipe_l",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -123,8 +140,11 @@
       "name_zh": "电影揭示·向右擦亮",
       "xml_kind": "p14",
       "tag": "p14:reveal",
-      "attrs": { "dir": "r", "thruBlk": "0" },
-      "default_dur_ms": 920,
+      "attrs": {
+        "dir": "r",
+        "thruBlk": "0"
+      },
+      "default_dur_ms": 1550,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -136,8 +156,11 @@
       "name_zh": "黑场电影揭示·左向",
       "xml_kind": "p14",
       "tag": "p14:reveal",
-      "attrs": { "dir": "l", "thruBlk": "1" },
-      "default_dur_ms": 1000,
+      "attrs": {
+        "dir": "l",
+        "thruBlk": "1"
+      },
+      "default_dur_ms": 1750,
       "wps_fallback": "fade_thru_black",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -149,8 +172,11 @@
       "name_zh": "黑场电影揭示·右向",
       "xml_kind": "p14",
       "tag": "p14:reveal",
-      "attrs": { "dir": "r", "thruBlk": "1" },
-      "default_dur_ms": 1000,
+      "attrs": {
+        "dir": "r",
+        "thruBlk": "1"
+      },
+      "default_dur_ms": 1750,
       "wps_fallback": "fade_thru_black",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -162,8 +188,11 @@
       "name_zh": "3D 景深穿梭·推进",
       "xml_kind": "p14",
       "tag": "p14:flythrough",
-      "attrs": { "dir": "in", "hasBounce": "0" },
-      "default_dur_ms": 900,
+      "attrs": {
+        "dir": "in",
+        "hasBounce": "0"
+      },
+      "default_dur_ms": 1650,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -175,8 +204,11 @@
       "name_zh": "3D 景深穿梭·拉远",
       "xml_kind": "p14",
       "tag": "p14:flythrough",
-      "attrs": { "dir": "out", "hasBounce": "0" },
-      "default_dur_ms": 920,
+      "attrs": {
+        "dir": "out",
+        "hasBounce": "0"
+      },
+      "default_dur_ms": 1650,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 3,
@@ -188,8 +220,12 @@
       "name_zh": "动态内容立方体·左旋",
       "xml_kind": "p14",
       "tag": "p14:prism",
-      "attrs": { "dir": "l", "isContent": "1", "isInverted": "0" },
-      "default_dur_ms": 880,
+      "attrs": {
+        "dir": "l",
+        "isContent": "1",
+        "isInverted": "0"
+      },
+      "default_dur_ms": 1550,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 6,
@@ -201,8 +237,12 @@
       "name_zh": "动态内容立方体·上旋",
       "xml_kind": "p14",
       "tag": "p14:prism",
-      "attrs": { "dir": "u", "isContent": "1", "isInverted": "0" },
-      "default_dur_ms": 880,
+      "attrs": {
+        "dir": "u",
+        "isContent": "1",
+        "isInverted": "0"
+      },
+      "default_dur_ms": 1550,
       "wps_fallback": "push_u",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -214,8 +254,12 @@
       "name_zh": "3D 立方体全幅旋转",
       "xml_kind": "p14",
       "tag": "p14:prism",
-      "attrs": { "dir": "l", "isContent": "0", "isInverted": "0" },
-      "default_dur_ms": 920,
+      "attrs": {
+        "dir": "l",
+        "isContent": "0",
+        "isInverted": "0"
+      },
+      "default_dur_ms": 1700,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 3,
@@ -227,8 +271,12 @@
       "name_zh": "3D 内凹空间环绕旋转",
       "xml_kind": "p14",
       "tag": "p14:prism",
-      "attrs": { "dir": "l", "isContent": "0", "isInverted": "1" },
-      "default_dur_ms": 960,
+      "attrs": {
+        "dir": "l",
+        "isContent": "0",
+        "isInverted": "1"
+      },
+      "default_dur_ms": 1800,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -240,8 +288,10 @@
       "name_zh": "3D 博物馆画廊·左移",
       "xml_kind": "p14",
       "tag": "p14:gallery",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 940,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1700,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 5,
@@ -253,8 +303,10 @@
       "name_zh": "3D 博物馆画廊·右移",
       "xml_kind": "p14",
       "tag": "p14:gallery",
-      "attrs": { "dir": "r" },
-      "default_dur_ms": 940,
+      "attrs": {
+        "dir": "r"
+      },
+      "default_dur_ms": 1700,
       "wps_fallback": "push_r",
       "serious_ok": true,
       "max_per_deck": 5,
@@ -266,8 +318,10 @@
       "name_zh": "3D 摩天轮弧线·左转",
       "xml_kind": "p14",
       "tag": "p14:ferris",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 980,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1800,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 3,
@@ -279,8 +333,10 @@
       "name_zh": "3D 摩天轮弧线·右转",
       "xml_kind": "p14",
       "tag": "p14:ferris",
-      "attrs": { "dir": "r" },
-      "default_dur_ms": 980,
+      "attrs": {
+        "dir": "r"
+      },
+      "default_dur_ms": 1800,
       "wps_fallback": "push_r",
       "serious_ok": true,
       "max_per_deck": 3,
@@ -292,8 +348,10 @@
       "name_zh": "3D 立体翻面·左翻",
       "xml_kind": "p14",
       "tag": "p14:flip",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 840,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1550,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 3,
@@ -305,8 +363,10 @@
       "name_zh": "3D 立体翻面·右翻",
       "xml_kind": "p14",
       "tag": "p14:flip",
-      "attrs": { "dir": "r" },
-      "default_dur_ms": 840,
+      "attrs": {
+        "dir": "r"
+      },
+      "default_dur_ms": 1550,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 3,
@@ -318,8 +378,10 @@
       "name_zh": "前后景交错切换·左",
       "xml_kind": "p14",
       "tag": "p14:switch",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 840,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1550,
       "wps_fallback": "cover_l",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -331,8 +393,10 @@
       "name_zh": "前后景交错切换·右",
       "xml_kind": "p14",
       "tag": "p14:switch",
-      "attrs": { "dir": "r" },
-      "default_dur_ms": 840,
+      "attrs": {
+        "dir": "r"
+      },
+      "default_dur_ms": 1550,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -344,8 +408,10 @@
       "name_zh": "建筑对开巨门·竖开",
       "xml_kind": "p14",
       "tag": "p14:doors",
-      "attrs": { "dir": "vert" },
-      "default_dur_ms": 980,
+      "attrs": {
+        "dir": "vert"
+      },
+      "default_dur_ms": 1850,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -357,8 +423,10 @@
       "name_zh": "建筑对开巨门·横开",
       "xml_kind": "p14",
       "tag": "p14:doors",
-      "attrs": { "dir": "horz" },
-      "default_dur_ms": 980,
+      "attrs": {
+        "dir": "horz"
+      },
+      "default_dur_ms": 1850,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -370,8 +438,10 @@
       "name_zh": "建筑景深百叶窗·穿越",
       "xml_kind": "p14",
       "tag": "p14:window",
-      "attrs": { "dir": "vert" },
-      "default_dur_ms": 980,
+      "attrs": {
+        "dir": "vert"
+      },
+      "default_dur_ms": 1800,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -383,8 +453,10 @@
       "name_zh": "工业流水线传送·左",
       "xml_kind": "p14",
       "tag": "p14:conveyor",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 880,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1550,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -396,8 +468,10 @@
       "name_zh": "水波纹涟漪·中心扩散",
       "xml_kind": "p14",
       "tag": "p14:ripple",
-      "attrs": { "dir": "center" },
-      "default_dur_ms": 1080,
+      "attrs": {
+        "dir": "center"
+      },
+      "default_dur_ms": 1950,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -409,8 +483,10 @@
       "name_zh": "水波纹涟漪·左上斜角",
       "xml_kind": "p14",
       "tag": "p14:ripple",
-      "attrs": { "dir": "lu" },
-      "default_dur_ms": 1080,
+      "attrs": {
+        "dir": "lu"
+      },
+      "default_dur_ms": 1950,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -422,8 +498,10 @@
       "name_zh": "粒子旋涡汇聚",
       "xml_kind": "p14",
       "tag": "p14:vortex",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 1150,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 2100,
       "wps_fallback": "zoom_in",
       "serious_ok": false,
       "max_per_deck": 1,
@@ -436,7 +514,7 @@
       "xml_kind": "p14",
       "tag": "p14:honeycomb",
       "attrs": {},
-      "default_dur_ms": 1100,
+      "default_dur_ms": 2000,
       "wps_fallback": "zoom_in",
       "serious_ok": false,
       "max_per_deck": 1,
@@ -448,8 +526,10 @@
       "name_zh": "空间曲率跃迁",
       "xml_kind": "p14",
       "tag": "p14:warp",
-      "attrs": { "dir": "in" },
-      "default_dur_ms": 880,
+      "attrs": {
+        "dir": "in"
+      },
+      "default_dur_ms": 1600,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -462,7 +542,7 @@
       "xml_kind": "p14",
       "tag": "p14:flash",
       "attrs": {},
-      "default_dur_ms": 680,
+      "default_dur_ms": 1050,
       "wps_fallback": "fade_smooth",
       "serious_ok": false,
       "max_per_deck": 1,
@@ -474,8 +554,10 @@
       "name_zh": "剧场天鹅绒大幕对开",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "curtains" },
-      "default_dur_ms": 1550,
+      "attrs": {
+        "prst": "curtains"
+      },
+      "default_dur_ms": 2600,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 1,
@@ -487,8 +569,10 @@
       "name_zh": "丝绸垂帘揭幕·左",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "drape" },
-      "default_dur_ms": 1100,
+      "attrs": {
+        "prst": "drape"
+      },
+      "default_dur_ms": 1950,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -500,8 +584,11 @@
       "name_zh": "丝绸垂帘揭幕·右",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "drape", "invX": "1" },
-      "default_dur_ms": 1100,
+      "attrs": {
+        "prst": "drape",
+        "invX": "1"
+      },
+      "default_dur_ms": 1950,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -513,8 +600,10 @@
       "name_zh": "杂志单角翻页·左翻",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "pageCurlSingle" },
-      "default_dur_ms": 1020,
+      "attrs": {
+        "prst": "pageCurlSingle"
+      },
+      "default_dur_ms": 1750,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 8,
@@ -526,8 +615,11 @@
       "name_zh": "杂志单角翻页·右翻",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "pageCurlSingle", "invX": "1" },
-      "default_dur_ms": 1020,
+      "attrs": {
+        "prst": "pageCurlSingle",
+        "invX": "1"
+      },
+      "default_dur_ms": 1750,
       "wps_fallback": "push_r",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -539,8 +631,10 @@
       "name_zh": "双开书卷对翻",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "pageCurlDouble" },
-      "default_dur_ms": 1120,
+      "attrs": {
+        "prst": "pageCurlDouble"
+      },
+      "default_dur_ms": 1950,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 3,
@@ -552,8 +646,10 @@
       "name_zh": "海报撕页揭贴·左",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "peelOff" },
-      "default_dur_ms": 980,
+      "attrs": {
+        "prst": "peelOff"
+      },
+      "default_dur_ms": 1750,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -565,8 +661,11 @@
       "name_zh": "海报撕页揭贴·右",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "peelOff", "invX": "1" },
-      "default_dur_ms": 980,
+      "attrs": {
+        "prst": "peelOff",
+        "invX": "1"
+      },
+      "default_dur_ms": 1750,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -578,8 +677,10 @@
       "name_zh": "微风粒子吹散·左",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "wind" },
-      "default_dur_ms": 1150,
+      "attrs": {
+        "prst": "wind"
+      },
+      "default_dur_ms": 2050,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -591,8 +692,11 @@
       "name_zh": "微风粒子吹散·右",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "wind", "invX": "1" },
-      "default_dur_ms": 1150,
+      "attrs": {
+        "prst": "wind",
+        "invX": "1"
+      },
+      "default_dur_ms": 2050,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -604,8 +708,10 @@
       "name_zh": "典雅微旋缩放",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "prestige" },
-      "default_dur_ms": 1000,
+      "attrs": {
+        "prst": "prestige"
+      },
+      "default_dur_ms": 1800,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -617,8 +723,10 @@
       "name_zh": "多米诺立体倒伏·左",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "fallOver" },
-      "default_dur_ms": 1040,
+      "attrs": {
+        "prst": "fallOver"
+      },
+      "default_dur_ms": 1850,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -630,8 +738,11 @@
       "name_zh": "多米诺立体倒伏·右",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "fallOver", "invX": "1" },
-      "default_dur_ms": 1040,
+      "attrs": {
+        "prst": "fallOver",
+        "invX": "1"
+      },
+      "default_dur_ms": 1850,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 2,
@@ -643,8 +754,10 @@
       "name_zh": "玻璃碎裂破局",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "fracture" },
-      "default_dur_ms": 1200,
+      "attrs": {
+        "prst": "fracture"
+      },
+      "default_dur_ms": 2150,
       "wps_fallback": "zoom_in",
       "serious_ok": false,
       "max_per_deck": 1,
@@ -656,8 +769,10 @@
       "name_zh": "揉纸团重构",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "crush" },
-      "default_dur_ms": 1150,
+      "attrs": {
+        "prst": "crush"
+      },
+      "default_dur_ms": 2050,
       "wps_fallback": "fade_thru_black",
       "serious_ok": false,
       "max_per_deck": 1,
@@ -669,8 +784,10 @@
       "name_zh": "折纸振翅飞离",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "origami" },
-      "default_dur_ms": 1250,
+      "attrs": {
+        "prst": "origami"
+      },
+      "default_dur_ms": 2200,
       "wps_fallback": "uncover_u",
       "serious_ok": true,
       "max_per_deck": 1,
@@ -682,8 +799,10 @@
       "name_zh": "纸飞机腾飞",
       "xml_kind": "p15_prst",
       "tag": "p15:prstTrans",
-      "attrs": { "prst": "airplane" },
-      "default_dur_ms": 1250,
+      "attrs": {
+        "prst": "airplane"
+      },
+      "default_dur_ms": 2200,
       "wps_fallback": "uncover_l",
       "serious_ok": false,
       "max_per_deck": 1,
@@ -695,8 +814,10 @@
       "name_zh": "利落推入·向左",
       "xml_kind": "p_std",
       "tag": "p:push",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 580,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1050,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -708,8 +829,10 @@
       "name_zh": "利落推入·向右",
       "xml_kind": "p_std",
       "tag": "p:push",
-      "attrs": { "dir": "r" },
-      "default_dur_ms": 580,
+      "attrs": {
+        "dir": "r"
+      },
+      "default_dur_ms": 1050,
       "wps_fallback": "push_r",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -721,8 +844,10 @@
       "name_zh": "利落推入·向上",
       "xml_kind": "p_std",
       "tag": "p:push",
-      "attrs": { "dir": "u" },
-      "default_dur_ms": 580,
+      "attrs": {
+        "dir": "u"
+      },
+      "default_dur_ms": 1050,
       "wps_fallback": "push_u",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -734,8 +859,10 @@
       "name_zh": "利落推入·向下",
       "xml_kind": "p_std",
       "tag": "p:push",
-      "attrs": { "dir": "d" },
-      "default_dur_ms": 580,
+      "attrs": {
+        "dir": "d"
+      },
+      "default_dur_ms": 1050,
       "wps_fallback": "push_d",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -747,8 +874,10 @@
       "name_zh": "平滑抽出·向左",
       "xml_kind": "p_std",
       "tag": "p:pull",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 620,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1150,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -760,8 +889,10 @@
       "name_zh": "平滑抽出·向上",
       "xml_kind": "p_std",
       "tag": "p:pull",
-      "attrs": { "dir": "u" },
-      "default_dur_ms": 620,
+      "attrs": {
+        "dir": "u"
+      },
+      "default_dur_ms": 1150,
       "wps_fallback": "uncover_u",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -773,8 +904,10 @@
       "name_zh": "硬切覆盖·向左",
       "xml_kind": "p_std",
       "tag": "p:cover",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 600,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1100,
       "wps_fallback": "cover_l",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -786,8 +919,10 @@
       "name_zh": "硬切覆盖·向上",
       "xml_kind": "p_std",
       "tag": "p:cover",
-      "attrs": { "dir": "u" },
-      "default_dur_ms": 600,
+      "attrs": {
+        "dir": "u"
+      },
+      "default_dur_ms": 1100,
       "wps_fallback": "cover_u",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -799,8 +934,10 @@
       "name_zh": "利落擦除·向左",
       "xml_kind": "p_std",
       "tag": "p:wipe",
-      "attrs": { "dir": "l" },
-      "default_dur_ms": 580,
+      "attrs": {
+        "dir": "l"
+      },
+      "default_dur_ms": 1050,
       "wps_fallback": "wipe_l",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -812,8 +949,11 @@
       "name_zh": "中央对开分割·竖向",
       "xml_kind": "p_std",
       "tag": "p:split",
-      "attrs": { "orient": "vert", "inout": "out" },
-      "default_dur_ms": 700,
+      "attrs": {
+        "orient": "vert",
+        "inout": "out"
+      },
+      "default_dur_ms": 1250,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 6,
@@ -825,8 +965,10 @@
       "name_zh": "聚焦缩放切入",
       "xml_kind": "p_std",
       "tag": "p:zoom",
-      "attrs": { "dir": "in" },
-      "default_dur_ms": 700,
+      "attrs": {
+        "dir": "in"
+      },
+      "default_dur_ms": 1250,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 6,
@@ -839,7 +981,7 @@
       "xml_kind": "p_std",
       "tag": "p:fade",
       "attrs": {},
-      "default_dur_ms": 600,
+      "default_dur_ms": 1150,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 99,
@@ -851,8 +993,10 @@
       "name_zh": "电影黑场过渡切",
       "xml_kind": "p_std",
       "tag": "p:fade",
-      "attrs": { "thruBlk": "1" },
-      "default_dur_ms": 900,
+      "attrs": {
+        "thruBlk": "1"
+      },
+      "default_dur_ms": 1650,
       "wps_fallback": "fade_thru_black",
       "serious_ok": true,
       "max_per_deck": 4,
@@ -866,11 +1010,13 @@
       "name_zh": "镂空巨字镜头穿洞",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 960,
+      "default_dur_ms": 1950,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 2,
-      "anchors": ["!!fx_tunnel_mask"]
+      "anchors": [
+        "!!fx_tunnel_mask"
+      ]
     },
     {
       "id": "morph_iris_portal",
@@ -878,11 +1024,14 @@
       "name_zh": "圆形虹膜爆破穿梭",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 880,
+      "default_dur_ms": 1650,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_iris", "!!fx_iris_ring"]
+      "anchors": [
+        "!!fx_iris",
+        "!!fx_iris_ring"
+      ]
     },
     {
       "id": "morph_shutter_blades",
@@ -890,11 +1039,18 @@
       "name_zh": "6叶片单反光圈开合",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 900,
+      "default_dur_ms": 1750,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 2,
-      "anchors": ["!!fx_blade_0", "!!fx_blade_1", "!!fx_blade_2", "!!fx_blade_3", "!!fx_blade_4", "!!fx_blade_5"]
+      "anchors": [
+        "!!fx_blade_0",
+        "!!fx_blade_1",
+        "!!fx_blade_2",
+        "!!fx_blade_3",
+        "!!fx_blade_4",
+        "!!fx_blade_5"
+      ]
     },
     {
       "id": "morph_split_curtain",
@@ -902,11 +1058,16 @@
       "name_zh": "双扉几何对开拉幕",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 880,
+      "default_dur_ms": 1650,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_curtain_a", "!!fx_curtain_b", "!!fx_curtain_seam_a", "!!fx_curtain_seam_b"]
+      "anchors": [
+        "!!fx_curtain_a",
+        "!!fx_curtain_b",
+        "!!fx_curtain_seam_a",
+        "!!fx_curtain_seam_b"
+      ]
     },
     {
       "id": "morph_venetian_strips",
@@ -914,11 +1075,18 @@
       "name_zh": "AE 6条错峰色带拉幕",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 860,
+      "default_dur_ms": 1650,
       "wps_fallback": "wipe_l",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_strip_0", "!!fx_strip_1", "!!fx_strip_2", "!!fx_strip_3", "!!fx_strip_4", "!!fx_strip_5"]
+      "anchors": [
+        "!!fx_strip_0",
+        "!!fx_strip_1",
+        "!!fx_strip_2",
+        "!!fx_strip_3",
+        "!!fx_strip_4",
+        "!!fx_strip_5"
+      ]
     },
     {
       "id": "morph_diagonal_guillotine",
@@ -926,11 +1094,14 @@
       "name_zh": "45° 斜切刀锋横扫",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 820,
+      "default_dur_ms": 1550,
       "wps_fallback": "cover_l",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_diag_blade", "!!fx_diag_edge"]
+      "anchors": [
+        "!!fx_diag_blade",
+        "!!fx_diag_edge"
+      ]
     },
     {
       "id": "morph_parallax_3layer",
@@ -938,11 +1109,15 @@
       "name_zh": "真·三景深视差推镜",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 920,
+      "default_dur_ms": 1750,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 5,
-      "anchors": ["!!fx_px_bg", "!!fx_px_mid", "!!fx_px_fg"]
+      "anchors": [
+        "!!fx_px_bg",
+        "!!fx_px_mid",
+        "!!fx_px_fg"
+      ]
     },
     {
       "id": "morph_infinite_zoom_in",
@@ -950,11 +1125,15 @@
       "name_zh": "Prezi 无限画布突入",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 920,
+      "default_dur_ms": 1750,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_zoom_frame", "!!fx_zoom_sat_l", "!!fx_zoom_sat_r"]
+      "anchors": [
+        "!!fx_zoom_frame",
+        "!!fx_zoom_sat_l",
+        "!!fx_zoom_sat_r"
+      ]
     },
     {
       "id": "morph_infinite_zoom_out",
@@ -962,11 +1141,15 @@
       "name_zh": "广角拉远俯瞰全局",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 920,
+      "default_dur_ms": 1750,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_zoom_frame", "!!fx_zoom_sat_l", "!!fx_zoom_sat_r"]
+      "anchors": [
+        "!!fx_zoom_frame",
+        "!!fx_zoom_sat_l",
+        "!!fx_zoom_sat_r"
+      ]
     },
     {
       "id": "morph_ken_burns_crop",
@@ -974,11 +1157,14 @@
       "name_zh": "纪录片 Ken Burns 推拉摇移",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 1050,
+      "default_dur_ms": 2000,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 4,
-      "anchors": ["!!morph_media_primary", "!!fx_kb_bar"]
+      "anchors": [
+        "!!morph_media_primary",
+        "!!fx_kb_bar"
+      ]
     },
     {
       "id": "morph_liquid_wave_sweep",
@@ -986,11 +1172,13 @@
       "name_zh": "有机流体大浪全屏席卷",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 1040,
+      "default_dur_ms": 1950,
       "wps_fallback": "wipe_l",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_liquid_wave"]
+      "anchors": [
+        "!!fx_liquid_wave"
+      ]
     },
     {
       "id": "morph_focus_spotlight",
@@ -998,11 +1186,14 @@
       "name_zh": "羽化聚光灯跨页漫游",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 920,
+      "default_dur_ms": 1750,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 4,
-      "anchors": ["!!spot_veil", "!!spot_ring"]
+      "anchors": [
+        "!!spot_veil",
+        "!!spot_ring"
+      ]
     },
     {
       "id": "morph_3d_card_flip",
@@ -1010,11 +1201,13 @@
       "name_zh": "真 3D 透视卡片翻面",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 880,
+      "default_dur_ms": 1700,
       "wps_fallback": "split_vert_out",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_3d_card"]
+      "anchors": [
+        "!!fx_3d_card"
+      ]
     },
     {
       "id": "morph_3d_tilt_stage",
@@ -1022,11 +1215,14 @@
       "name_zh": "3D 展台斜角迎面摆正",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 940,
+      "default_dur_ms": 1750,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_3d_stage", "!!fx_3d_rail"]
+      "anchors": [
+        "!!fx_3d_stage",
+        "!!fx_3d_rail"
+      ]
     },
     {
       "id": "morph_fan_relay",
@@ -1034,11 +1230,16 @@
       "name_zh": "折扇扑克牌阵抽卡放大",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 900,
+      "default_dur_ms": 1700,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 4,
-      "anchors": ["!!fan_fx_0", "!!fan_fx_1", "!!fan_fx_2", "!!fan_fx_3"]
+      "anchors": [
+        "!!fan_fx_0",
+        "!!fan_fx_1",
+        "!!fan_fx_2",
+        "!!fan_fx_3"
+      ]
     },
     {
       "id": "morph_carousel_wheel",
@@ -1046,11 +1247,16 @@
       "name_zh": "旋转木马弧形转盘",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 920,
+      "default_dur_ms": 1750,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_car_0", "!!fx_car_1", "!!fx_car_2", "!!fx_car_3"]
+      "anchors": [
+        "!!fx_car_0",
+        "!!fx_car_1",
+        "!!fx_car_2",
+        "!!fx_car_3"
+      ]
     },
     {
       "id": "morph_polaroid_deal",
@@ -1058,11 +1264,16 @@
       "name_zh": "拍立得飞牌派发散落",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 880,
+      "default_dur_ms": 1650,
       "wps_fallback": "uncover_l",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!deal_0", "!!deal_1", "!!deal_2", "!!deal_3"]
+      "anchors": [
+        "!!deal_0",
+        "!!deal_1",
+        "!!deal_2",
+        "!!deal_3"
+      ]
     },
     {
       "id": "morph_accordion_unfold",
@@ -1070,11 +1281,16 @@
       "name_zh": "手风琴抽屉横拉展开",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 880,
+      "default_dur_ms": 1650,
       "wps_fallback": "wipe_l",
       "serious_ok": true,
       "max_per_deck": 4,
-      "anchors": ["!!acc_0", "!!acc_1", "!!acc_2", "!!acc_3"]
+      "anchors": [
+        "!!acc_0",
+        "!!acc_1",
+        "!!acc_2",
+        "!!acc_3"
+      ]
     },
     {
       "id": "morph_kinetic_word",
@@ -1082,11 +1298,13 @@
       "name_zh": "好莱坞预告片词组重组",
       "morph_option": "byWord",
       "base_transition": "morph_word",
-      "default_dur_ms": 960,
+      "default_dur_ms": 1750,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_kinetic_line"]
+      "anchors": [
+        "!!fx_kinetic_line"
+      ]
     },
     {
       "id": "morph_kinetic_char",
@@ -1094,11 +1312,13 @@
       "name_zh": "东方汉字拆字聚合",
       "morph_option": "byChar",
       "base_transition": "morph_char",
-      "default_dur_ms": 1000,
+      "default_dur_ms": 1900,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!fx_kinetic_line"]
+      "anchors": [
+        "!!fx_kinetic_line"
+      ]
     },
     {
       "id": "morph_hero_panel_sweep",
@@ -1106,11 +1326,13 @@
       "name_zh": "主色幕布变形吞吐",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 860,
+      "default_dur_ms": 1600,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 5,
-      "anchors": ["!!morph_hero_panel"]
+      "anchors": [
+        "!!morph_hero_panel"
+      ]
     },
     {
       "id": "morph_giant_num_dock",
@@ -1118,11 +1340,14 @@
       "name_zh": "220pt 巨型章节号飞檐归位",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 860,
+      "default_dur_ms": 1600,
       "wps_fallback": "push_l",
       "serious_ok": true,
       "max_per_deck": 5,
-      "anchors": ["!!morph_sec_num", "!!morph_hero_panel"]
+      "anchors": [
+        "!!morph_sec_num",
+        "!!morph_hero_panel"
+      ]
     },
     {
       "id": "morph_shape_alchemy",
@@ -1130,11 +1355,14 @@
       "name_zh": "几何拓扑变形魔术",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 860,
+      "default_dur_ms": 1600,
       "wps_fallback": "fade_smooth",
       "serious_ok": true,
       "max_per_deck": 4,
-      "anchors": ["!!fx_alchemy_a", "!!fx_alchemy_b"]
+      "anchors": [
+        "!!fx_alchemy_a",
+        "!!fx_alchemy_b"
+      ]
     },
     {
       "id": "morph_bento_explode",
@@ -1142,53 +1370,83 @@
       "name_zh": "Bento 核心格爆破全屏",
       "morph_option": "byObject",
       "base_transition": "morph_object",
-      "default_dur_ms": 900,
+      "default_dur_ms": 1700,
       "wps_fallback": "zoom_in",
       "serious_ok": true,
       "max_per_deck": 3,
-      "anchors": ["!!morph_bento_hero", "!!fx_bento_sat_0", "!!fx_bento_sat_1"]
+      "anchors": [
+        "!!morph_bento_hero",
+        "!!fx_bento_sat_0",
+        "!!fx_bento_sat_1"
+      ]
     }
   ],
   "cinema_bridges": [
     {
       "id": "bridge_ae_strips",
       "name_zh": "AE 6条错峰色带两段连招",
-      "in_dur_ms": 420,
-      "out_dur_ms": 520,
-      "anchors": ["!!fx_strip_0", "!!fx_strip_1", "!!fx_strip_2", "!!fx_strip_3", "!!fx_strip_4", "!!fx_strip_5"],
-      "description": "6 条斜切主题色带 420ms 错峰扫入铺满全屏，0ms 停顿自动向对侧扫出揭示新章"
+      "in_dur_ms": 950,
+      "out_dur_ms": 1450,
+      "anchors": [
+        "!!fx_strip_0",
+        "!!fx_strip_1",
+        "!!fx_strip_2",
+        "!!fx_strip_3",
+        "!!fx_strip_4",
+        "!!fx_strip_5"
+      ],
+      "description": "6 条斜切主题色带 950ms 错峰扫入铺满全屏，轻顿 140ms 后 1450ms 向对侧舒展扫出揭示新章",
+      "hold_ms": 140
     },
     {
       "id": "bridge_shutter_snap",
       "name_zh": "单反6叶片快门闭开连招",
-      "in_dur_ms": 400,
-      "out_dur_ms": 520,
-      "anchors": ["!!fx_blade_0", "!!fx_blade_1", "!!fx_blade_2", "!!fx_blade_3", "!!fx_blade_4", "!!fx_blade_5"],
-      "description": "6 片精密快门叶片旋合闭黑，0ms 停顿骤然张开定格新页"
+      "in_dur_ms": 900,
+      "out_dur_ms": 1450,
+      "anchors": [
+        "!!fx_blade_0",
+        "!!fx_blade_1",
+        "!!fx_blade_2",
+        "!!fx_blade_3",
+        "!!fx_blade_4",
+        "!!fx_blade_5"
+      ],
+      "description": "6 片精密快门叶片 900ms 旋合闭黑，轻顿 180ms 后 1450ms 舒展张开定格新页",
+      "hold_ms": 180
     },
     {
       "id": "bridge_iris_pulse",
       "name_zh": "圆形虹膜爆破脉冲连招",
-      "in_dur_ms": 420,
-      "out_dur_ms": 520,
-      "anchors": ["!!fx_iris", "!!fx_iris_ring"],
-      "description": "焦点主色圆急速爆破铺满全屏，0ms 停顿反向退场展开新页"
+      "in_dur_ms": 920,
+      "out_dur_ms": 1450,
+      "anchors": [
+        "!!fx_iris",
+        "!!fx_iris_ring"
+      ],
+      "description": "焦点主色圆 920ms 扩张铺满全屏，轻顿 160ms 后 1450ms 反向收束展开新页",
+      "hold_ms": 160
     },
     {
       "id": "bridge_tunnel_dive",
       "name_zh": "巨字镂空穿洞两段连招",
-      "in_dur_ms": 440,
-      "out_dur_ms": 560,
-      "anchors": ["!!fx_tunnel_mask"],
-      "description": "新章核心大字透明镂空遮罩闪现全屏，0ms 停顿放大 650% 穿字飞入"
+      "in_dur_ms": 1000,
+      "out_dur_ms": 1650,
+      "anchors": [
+        "!!fx_tunnel_mask"
+      ],
+      "description": "新章核心大字透明镂空遮罩 1000ms 沉稳落位，停留 280ms 清晰可读后 1650ms 放大 650% 穿字飞入",
+      "hold_ms": 280
     },
     {
       "id": "bridge_3d_card_turn",
       "name_zh": "真 3D 180° 无缝翻牌连招",
-      "in_dur_ms": 420,
-      "out_dur_ms": 480,
-      "anchors": ["!!fx_3d_card"],
-      "description": "旧页 3D 卡片旋至 88° 侧棱，桥接帧零停顿换面 -88°→0° 完成真 180° 翻转"
+      "in_dur_ms": 880,
+      "out_dur_ms": 1000,
+      "anchors": [
+        "!!fx_3d_card"
+      ],
+      "description": "旧页 3D 卡片 880ms 旋至 88° 侧棱，桥接帧无缝换面 1000ms 由 -88°→0° 完成真 180° 翻转",
+      "hold_ms": 0
     }
   ],
   "in_slide_animations": [
@@ -1196,56 +1454,56 @@
       "id": "anim_stagger_float",
       "name_zh": "错峰柔滑微浮",
       "description": "fade + 1.8% 画布高度强减速上浮 (decel=85000)，Keynote 级零点击错峰入场",
-      "default_dur_ms": 360,
+      "default_dur_ms": 680,
       "wps_safe": true
     },
     {
       "id": "anim_soft_fade",
       "name_zh": "克制柔滑淡入",
       "description": "纯透明度平滑淡入，零位移干扰",
-      "default_dur_ms": 340,
+      "default_dur_ms": 650,
       "wps_safe": true
     },
     {
       "id": "anim_wipe_left",
       "name_zh": "左向精准擦除",
       "description": "自左向右平滑线性擦除显影",
-      "default_dur_ms": 380,
+      "default_dur_ms": 720,
       "wps_safe": true
     },
     {
       "id": "anim_wipe_up",
       "name_zh": "底部向上擦除",
       "description": "自下而上平滑擦除，适合图表与数据条",
-      "default_dur_ms": 420,
+      "default_dur_ms": 780,
       "wps_safe": true
     },
     {
       "id": "anim_editorial_reveal",
       "name_zh": "刊物微落显影",
       "description": "标题自上方 1.2% 位置轻落淡入，搭配衬线杂志排版",
-      "default_dur_ms": 360,
+      "default_dur_ms": 700,
       "wps_safe": true
     },
     {
       "id": "anim_zoom_settle",
       "name_zh": "微距定焦落位",
       "description": "94%→100% 轻量缩放淡入，适合主视觉大图与 KPI 锚点",
-      "default_dur_ms": 400,
+      "default_dur_ms": 780,
       "wps_safe": true
     },
     {
       "id": "anim_split_open",
       "name_zh": "中轴展开显现",
       "description": "中央向两侧舒展开来，适合金句签与分割条",
-      "default_dur_ms": 380,
+      "default_dur_ms": 720,
       "wps_safe": true
     },
     {
       "id": "anim_click_reveal",
       "name_zh": "点击逐项揭晓",
       "description": "标题自动出，各内容块按鼠标点击依次显现，适合课堂/答辩",
-      "default_dur_ms": 360,
+      "default_dur_ms": 680,
       "wps_safe": true
     }
   ],
@@ -1255,10 +1513,25 @@
       "description": "以跨页 Morph 与景深推镜为主轴，兼顾空间连贯性与高级感",
       "default_anim_style": "anim_stagger_float",
       "cover_exit": "flythrough_in",
-      "section_enter": ["morph_hero_panel_sweep", "morph_giant_num_dock", "doors_vert"],
-      "body_flow": ["morph_object", "pan_l", "morph_parallax_3layer"],
-      "climax_data": ["morph_bento_explode", "switch_l", "morph_3d_tilt_stage"],
-      "closing": ["reveal_blk_l", "prestige"],
+      "section_enter": [
+        "morph_hero_panel_sweep",
+        "morph_giant_num_dock",
+        "doors_vert"
+      ],
+      "body_flow": [
+        "morph_object",
+        "pan_l",
+        "morph_parallax_3layer"
+      ],
+      "climax_data": [
+        "morph_bento_explode",
+        "switch_l",
+        "morph_3d_tilt_stage"
+      ],
+      "closing": [
+        "reveal_blk_l",
+        "prestige"
+      ],
       "preferred_bridge": "bridge_ae_strips"
     },
     "ae_motion_graphics": {
@@ -1266,10 +1539,25 @@
       "description": "穿洞巨字、6条错峰色带、斜切刀锋与零停顿两段式连招拉满大片感",
       "default_anim_style": "anim_zoom_settle",
       "cover_exit": "morph_tunnel_text",
-      "section_enter": ["morph_diagonal_guillotine", "morph_venetian_strips", "morph_shutter_blades"],
-      "body_flow": ["morph_venetian_strips", "morph_iris_portal", "morph_accordion_unfold"],
-      "climax_data": ["morph_3d_card_flip", "flash_impact", "morph_bento_explode"],
-      "closing": ["morph_shutter_blades", "prestige"],
+      "section_enter": [
+        "morph_diagonal_guillotine",
+        "morph_venetian_strips",
+        "morph_shutter_blades"
+      ],
+      "body_flow": [
+        "morph_venetian_strips",
+        "morph_iris_portal",
+        "morph_accordion_unfold"
+      ],
+      "climax_data": [
+        "morph_3d_card_flip",
+        "flash_impact",
+        "morph_bento_explode"
+      ],
+      "closing": [
+        "morph_shutter_blades",
+        "prestige"
+      ],
       "preferred_bridge": "bridge_ae_strips"
     },
     "spatial_3d_stage": {
@@ -1277,10 +1565,25 @@
       "description": "动态内容立方体、博物馆画廊、摩天轮与原生 a:scene3d 3D 翻牌",
       "default_anim_style": "anim_zoom_settle",
       "cover_exit": "doors_vert",
-      "section_enter": ["prism_cube_l", "morph_3d_tilt_stage", "prism_orbit_l"],
-      "body_flow": ["prism_content_l", "gallery_l", "ferris_l"],
-      "climax_data": ["morph_3d_card_flip", "flip_l", "switch_l"],
-      "closing": ["flythrough_out", "prestige"],
+      "section_enter": [
+        "prism_cube_l",
+        "morph_3d_tilt_stage",
+        "prism_orbit_l"
+      ],
+      "body_flow": [
+        "prism_content_l",
+        "gallery_l",
+        "ferris_l"
+      ],
+      "climax_data": [
+        "morph_3d_card_flip",
+        "flip_l",
+        "switch_l"
+      ],
+      "closing": [
+        "flythrough_out",
+        "prestige"
+      ],
       "preferred_bridge": "bridge_3d_card_turn"
     },
     "tunnel_parallax": {
@@ -1288,10 +1591,25 @@
       "description": "镂空穿字、三景深视差、Ken Burns 推拉与聚光灯漫游",
       "default_anim_style": "anim_soft_fade",
       "cover_exit": "morph_tunnel_text",
-      "section_enter": ["flythrough_in", "morph_tunnel_text", "morph_infinite_zoom_in"],
-      "body_flow": ["morph_parallax_3layer", "morph_ken_burns_crop", "morph_infinite_zoom_in"],
-      "climax_data": ["morph_infinite_zoom_out", "morph_focus_spotlight", "window_vert"],
-      "closing": ["reveal_blk_l", "fade_thru_black"],
+      "section_enter": [
+        "flythrough_in",
+        "morph_tunnel_text",
+        "morph_infinite_zoom_in"
+      ],
+      "body_flow": [
+        "morph_parallax_3layer",
+        "morph_ken_burns_crop",
+        "morph_infinite_zoom_in"
+      ],
+      "climax_data": [
+        "morph_infinite_zoom_out",
+        "morph_focus_spotlight",
+        "window_vert"
+      ],
+      "closing": [
+        "reveal_blk_l",
+        "fade_thru_black"
+      ],
       "preferred_bridge": "bridge_tunnel_dive"
     },
     "editorial_magazine": {
@@ -1299,10 +1617,25 @@
       "description": "丝绸垂帘、双开书卷、单角翻页与拍立得派牌的出版物手感",
       "default_anim_style": "anim_editorial_reveal",
       "cover_exit": "drape_l",
-      "section_enter": ["pageCurlDouble", "morph_split_curtain", "drape_l"],
-      "body_flow": ["pageCurlSingle_l", "pan_l", "morph_polaroid_deal"],
-      "climax_data": ["gallery_l", "peelOff_l", "morph_ken_burns_crop"],
-      "closing": ["prestige", "reveal_blk_l"],
+      "section_enter": [
+        "pageCurlDouble",
+        "morph_split_curtain",
+        "drape_l"
+      ],
+      "body_flow": [
+        "pageCurlSingle_l",
+        "pan_l",
+        "morph_polaroid_deal"
+      ],
+      "climax_data": [
+        "gallery_l",
+        "peelOff_l",
+        "morph_ken_burns_crop"
+      ],
+      "closing": [
+        "prestige",
+        "reveal_blk_l"
+      ],
       "preferred_bridge": "bridge_iris_pulse"
     },
     "dramatic_theater": {
@@ -1310,10 +1643,25 @@
       "description": "剧场大幕、巨门揭幕、主色吞吐与柔和黑场收束的庄重仪式感",
       "default_anim_style": "anim_stagger_float",
       "cover_exit": "curtains",
-      "section_enter": ["doors_vert", "wind_l", "morph_iris_portal"],
-      "body_flow": ["morph_hero_panel_sweep", "reveal_l", "pan_l"],
-      "climax_data": ["ripple_center", "fallOver_l", "morph_3d_tilt_stage"],
-      "closing": ["prestige", "fade_thru_black"],
+      "section_enter": [
+        "doors_vert",
+        "wind_l",
+        "morph_iris_portal"
+      ],
+      "body_flow": [
+        "morph_hero_panel_sweep",
+        "reveal_l",
+        "pan_l"
+      ],
+      "climax_data": [
+        "ripple_center",
+        "fallOver_l",
+        "morph_3d_tilt_stage"
+      ],
+      "closing": [
+        "prestige",
+        "fade_thru_black"
+      ],
       "preferred_bridge": "bridge_iris_pulse"
     },
     "kinetic_swiss": {
@@ -1321,10 +1669,25 @@
       "description": "垂直抽出、斜切刀锋、手风琴展开与词组重组的冷静精密节奏",
       "default_anim_style": "anim_wipe_left",
       "cover_exit": "uncover_u",
-      "section_enter": ["morph_diagonal_guillotine", "pan_u", "morph_giant_num_dock"],
-      "body_flow": ["push_l", "morph_accordion_unfold", "morph_shape_alchemy"],
-      "climax_data": ["morph_kinetic_word", "switch_l", "morph_bento_explode"],
-      "closing": ["cover_u", "fade_smooth"],
+      "section_enter": [
+        "morph_diagonal_guillotine",
+        "pan_u",
+        "morph_giant_num_dock"
+      ],
+      "body_flow": [
+        "push_l",
+        "morph_accordion_unfold",
+        "morph_shape_alchemy"
+      ],
+      "climax_data": [
+        "morph_kinetic_word",
+        "switch_l",
+        "morph_bento_explode"
+      ],
+      "closing": [
+        "cover_u",
+        "fade_smooth"
+      ],
       "preferred_bridge": "bridge_ae_strips"
     },
     "liquid_art": {
@@ -1332,10 +1695,25 @@
       "description": "有机流体大浪、水波涟漪、汉字拆字重组与微风吹散",
       "default_anim_style": "anim_editorial_reveal",
       "cover_exit": "morph_liquid_wave_sweep",
-      "section_enter": ["ripple_center", "drape_r", "morph_liquid_wave_sweep"],
-      "body_flow": ["morph_liquid_wave_sweep", "reveal_l", "morph_kinetic_char"],
-      "climax_data": ["morph_focus_spotlight", "peelOff_r", "ripple_l"],
-      "closing": ["wind_r", "prestige"],
+      "section_enter": [
+        "ripple_center",
+        "drape_r",
+        "morph_liquid_wave_sweep"
+      ],
+      "body_flow": [
+        "morph_liquid_wave_sweep",
+        "reveal_l",
+        "morph_kinetic_char"
+      ],
+      "climax_data": [
+        "morph_focus_spotlight",
+        "peelOff_r",
+        "ripple_l"
+      ],
+      "closing": [
+        "wind_r",
+        "prestige"
+      ],
       "preferred_bridge": "bridge_iris_pulse"
     },
     "tech_sci_fi": {
@@ -1343,22 +1721,64 @@
       "description": "6叶片光圈快门、蜂巢聚合、曲率跃迁、旋转木马与粒子旋涡",
       "default_anim_style": "anim_wipe_up",
       "cover_exit": "morph_shutter_blades",
-      "section_enter": ["honeycomb", "morph_shutter_blades", "warp_in"],
-      "body_flow": ["flythrough_in", "conveyor_l", "morph_carousel_wheel"],
-      "climax_data": ["vortex_l", "flash_impact", "fracture"],
-      "closing": ["flythrough_out", "fade_thru_black"],
+      "section_enter": [
+        "honeycomb",
+        "morph_shutter_blades",
+        "warp_in"
+      ],
+      "body_flow": [
+        "flythrough_in",
+        "conveyor_l",
+        "morph_carousel_wheel"
+      ],
+      "climax_data": [
+        "vortex_l",
+        "flash_impact",
+        "fracture"
+      ],
+      "closing": [
+        "flythrough_out",
+        "fade_thru_black"
+      ],
       "preferred_bridge": "bridge_shutter_snap"
     },
     "restraint_exec": {
       "name_zh": "顶级战略咨询与顶刊克制流",
-      "description": "低噪声高效率：巨号归位、短距 Morph、580ms 利落推镜与黑场静切",
+      "description": "低噪声高效率：巨号归位、沉稳 Morph、利落推镜与黑场静切",
       "default_anim_style": "anim_soft_fade",
       "cover_exit": "reveal_l",
-      "section_enter": ["morph_giant_num_dock", "morph_hero_panel_sweep"],
-      "body_flow": ["morph_object", "pan_l", "push_l"],
-      "climax_data": ["fade_thru_black", "morph_shape_alchemy"],
-      "closing": ["fade_smooth", "reveal_blk_l"],
+      "section_enter": [
+        "morph_giant_num_dock",
+        "morph_hero_panel_sweep"
+      ],
+      "body_flow": [
+        "morph_object",
+        "pan_l",
+        "push_l"
+      ],
+      "climax_data": [
+        "fade_thru_black",
+        "morph_shape_alchemy"
+      ],
+      "closing": [
+        "fade_smooth",
+        "reveal_blk_l"
+      ],
       "preferred_bridge": "bridge_iris_pulse"
+    }
+  },
+  "pace_profiles": {
+    "cinema": {
+      "multiplier": 1.0,
+      "label_zh": "电影沉稳（默认，1.35s–2.2s）"
+    },
+    "grand": {
+      "multiplier": 1.35,
+      "label_zh": "史诗大屏（超慢仪式感，1.8s–3.0s）"
+    },
+    "snappy": {
+      "multiplier": 0.72,
+      "label_zh": "利落商务（轻快不闪，0.9s–1.6s）"
     }
   }
 }

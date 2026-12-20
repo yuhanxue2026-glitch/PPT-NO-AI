@@ -198,50 +198,66 @@ def _build_effect_xml(
   )
 
 
+_PACE_MULT = {
+    "cinema": 1.0,
+    "grand": 1.32,
+    "snappy": 0.72,
+}
+
+
+def _scale_anim_ms(ms: int, pace: str, lo: int = 120, hi: int = 2400) -> int:
+  mult = _PACE_MULT.get(str(pace or "cinema").strip().lower(), 1.0)
+  return max(lo, min(hi, int(round(int(ms) * mult))))
+
+
 def _effect_params_for_entry(
     entry: AnimEntry,
     style: str,
     anim_mode: str,
     is_wps: bool,
+    pace: str = "cinema",
 ) -> tuple[str, int, int, int, float, int | None]:
   """Return (filter_name, preset_id, preset_subtype, dur_ms, float_dy, scale_from_pct)."""
   r = (entry.role or "").lower()
   hint = (entry.effect_hint or "").lower()
 
-  if anim_mode == "subtle":
-    return ("fade", 10, 0, 320, 0.0, None)
+  def _d(base_ms: int) -> int:
+    return _scale_anim_ms(base_ms, pace, lo=320, hi=1500)
 
-  # Editorial & wipe rules
+  if anim_mode == "subtle":
+    return ("fade", 10, 0, _d(620), 0.0, None)
+
+  # Editorial & wipe rules (weighted cinematic durations, never flashy)
   if style == "anim_soft_fade":
-    return ("fade", 10, 0, 340, 0.0, None)
+    return ("fade", 10, 0, _d(660), 0.0, None)
   if style == "anim_wipe_left" or (r == "callout" and hint == "wipe"):
-    return ("wipe(right)", 22, 8, 380, 0.0, None)
+    return ("wipe(right)", 22, 8, _d(740), 0.0, None)
   if style == "anim_wipe_up":
     if r in ("header", "title", "eyebrow"):
-      return ("fade", 10, 0, 300, 0.0, None)
-    return ("wipe(up)", 22, 4, 420, 0.0, None)
+      return ("fade", 10, 0, _d(600), 0.0, None)
+    return ("wipe(up)", 22, 4, _d(800), 0.0, None)
   if style == "anim_split_open":
     if r in ("header", "title", "eyebrow"):
-      return ("fade", 10, 0, 320, 0.0, None)
-    return ("barn(outVertical)", 16, 42, 380, 0.0, None)
+      return ("fade", 10, 0, _d(620), 0.0, None)
+    return ("barn(outVertical)", 16, 42, _d(740), 0.0, None)
   if style == "anim_editorial_reveal":
     dy = -0.012 if r in ("header", "title", "eyebrow") else (0.014 if r.startswith("item_") else 0.0)
-    return ("fade", 10, 0, 360, dy if not is_wps else 0.0, None)
+    return ("fade", 10, 0, _d(700), dy if not is_wps else 0.0, None)
   if style == "anim_zoom_settle":
     if r in ("visual", "hero_media", "chart"):
-      return ("fade", 10, 0, 420, 0.0, 94 if not is_wps else None)
+      return ("fade", 10, 0, _d(820), 0.0, 94 if not is_wps else None)
     if r.startswith("item_"):
-      return ("fade", 10, 0, 360, 0.015 if not is_wps else 0.0, None)
-    return ("fade", 10, 0, 320, 0.0, None)
+      return ("fade", 10, 0, _d(700), 0.015 if not is_wps else 0.0, None)
+    return ("fade", 10, 0, _d(620), 0.0, None)
 
   # Default Keynote style: anim_stagger_float (and anim_click_reveal)
   if r in ("header", "title", "eyebrow"):
-    return ("fade", 10, 0, 320, 0.0, None)
+    return ("fade", 10, 0, _d(600), 0.0, None)
   if r in ("visual", "hero_media", "chart"):
-    return ("fade", 10, 0, 400, 0.010 if not is_wps else 0.0, None)
+    return ("fade", 10, 0, _d(780), 0.012 if not is_wps else 0.0, None)
   if r == "callout":
-    return ("wipe(right)", 22, 8, 380, 0.0, None)
-  return ("fade", 10, 0, 360, 0.018 if not is_wps else 0.0, None)
+    return ("wipe(right)", 22, 8, _d(740), 0.0, None)
+  return ("fade", 10, 0, _d(680), 0.018 if not is_wps else 0.0, None)
 
 
 def inject_slide_animations(
@@ -250,6 +266,7 @@ def inject_slide_animations(
     anim_mode: str = "stagger",
     style: str = "anim_stagger_float",
     is_wps: bool = False,
+    pace: str = "cinema",
 ) -> int:
   """Inject schema-valid <p:timing> entrance animations onto slide_obj.
 
@@ -316,15 +333,16 @@ def inject_slide_animations(
       outer_id = ids.next()
       inner_id = ids.next()
       eff_xmls: list[str] = []
-      delay = 0
+      delay = _scale_anim_ms(120, pace, lo=60, hi=260)
       for idx, e in enumerate(auto_group):
-        flt, pid, psub, dur, dy, sc = _effect_params_for_entry(e, eff_style, mode, is_wps)
+        flt, pid, psub, dur, dy, sc = _effect_params_for_entry(e, eff_style, mode, is_wps, pace=pace)
         eff_xmls.append(_build_effect_xml(
             ids, e.spid, node_type="withEffect",
             delay_ms=delay, dur_ms=dur, filter_name=flt,
             preset_id=pid, preset_subtype=psub, float_dy=dy, scale_from_pct=sc,
         ))
-        delay = min(400, delay + (110 if idx == 0 else 80))
+        step_auto = _scale_anim_ms(200 if idx == 0 else 160, pace, lo=90, hi=360)
+        delay = min(_scale_anim_ms(900, pace, lo=400, hi=1400), delay + step_auto)
       outer_pars.append(
           f'<p:par><p:cTn id="{outer_id}" fill="hold">'
           f'<p:stCondLst><p:cond delay="0"/></p:stCondLst>'
@@ -341,11 +359,11 @@ def inject_slide_animations(
       inner_id = ids.next()
       eff_xmls = []
       for idx, e in enumerate(grp):
-        flt, pid, psub, dur, dy, sc = _effect_params_for_entry(e, eff_style, mode, is_wps)
+        flt, pid, psub, dur, dy, sc = _effect_params_for_entry(e, eff_style, mode, is_wps, pace=pace)
         ntype = "clickEffect" if idx == 0 else "withEffect"
         eff_xmls.append(_build_effect_xml(
             ids, e.spid, node_type=ntype,
-            delay_ms=0 if idx == 0 else 50, dur_ms=dur, filter_name=flt,
+            delay_ms=0 if idx == 0 else _scale_anim_ms(100, pace, lo=50, hi=180), dur_ms=dur, filter_name=flt,
             preset_id=pid, preset_subtype=psub, float_dy=dy, scale_from_pct=sc,
         ))
       outer_pars.append(
@@ -358,36 +376,43 @@ def inject_slide_animations(
           f'</p:cTn></p:par>'
       )
   else:
-    # Auto stagger or subtle mode: single auto-playing parallel group with crisp reading-order delays
+    # Auto stagger or subtle mode: single auto-playing parallel group with weighted Keynote reading-order rhythm
     outer_id = ids.next()
     inner_id = ids.next()
     eff_xmls = []
 
     if mode == "subtle":
-      max_delay = 220
-      step_ms = 65
+      base_delay = _scale_anim_ms(120, pace, lo=60, hi=240)
+      max_delay = _scale_anim_ms(560, pace, lo=300, hi=900)
+      step_ms = _scale_anim_ms(130, pace, lo=80, hi=220)
     else:
-      max_delay = 760
-      step_ms = 105
+      base_delay = _scale_anim_ms(140, pace, lo=80, hi=280)
+      max_delay = _scale_anim_ms(1650, pace, lo=900, hi=2400)
+      step_ms = _scale_anim_ms(200, pace, lo=120, hi=320)
+
+    hdr_gap = _scale_anim_ms(95, pace, lo=55, hi=160)
+    same_item_gap = _scale_anim_ms(110, pace, lo=65, hi=180)
+    callout_gap = _scale_anim_ms(240, pace, lo=140, hi=360)
+    visual_gap = _scale_anim_ms(220, pace, lo=130, hi=340)
 
     prev_bucket = None
-    cur_delay = 0
+    cur_delay = base_delay
     for idx, e in enumerate(valid_entries):
       r = (e.role or "").lower()
       bkey = r if r not in ("header", "title", "eyebrow") else "header"
       if idx == 0:
-        cur_delay = 0
+        cur_delay = base_delay
       elif bkey == prev_bucket and e.group == valid_entries[idx - 1].group and bkey == "header":
-        # Title + eyebrow settle virtually together
-        cur_delay = min(max_delay, cur_delay + 45)
+        # Title + eyebrow settle smoothly together
+        cur_delay = min(max_delay, cur_delay + hdr_gap)
       elif bkey == prev_bucket and r.startswith("item_"):
-        cur_delay = min(max_delay, cur_delay + 50)
+        cur_delay = min(max_delay, cur_delay + same_item_gap)
       else:
-        gap = 120 if (r == "callout" and mode != "subtle") else (130 if r in ("visual", "hero_media", "chart") else step_ms)
+        gap = callout_gap if (r == "callout" and mode != "subtle") else (visual_gap if r in ("visual", "hero_media", "chart") else step_ms)
         cur_delay = min(max_delay, cur_delay + gap)
       prev_bucket = bkey
 
-      flt, pid, psub, dur, dy, sc = _effect_params_for_entry(e, eff_style, mode, is_wps)
+      flt, pid, psub, dur, dy, sc = _effect_params_for_entry(e, eff_style, mode, is_wps, pace=pace)
       eff_xmls.append(_build_effect_xml(
           ids, e.spid, node_type="withEffect",
           delay_ms=cur_delay, dur_ms=dur, filter_name=flt,

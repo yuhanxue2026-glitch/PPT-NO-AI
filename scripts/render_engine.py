@@ -402,6 +402,7 @@ def _render_slide_v2(
     editable_titles: bool,
     active_effs: set[str],
     transition_dur_ms: int | None,
+    pace: str = "cinema",
     credits: list[str] | None = None,
     group_members: list[str] | None = None,
     bp_dir: Path | None = None,
@@ -501,7 +502,9 @@ def _render_slide_v2(
   if bridge_before:
     bspec = transition_choreographer.get_bridge_spec(str(bridge_before))
     apply_plan["transition_id"] = "morph_object"
-    apply_plan["dur_ms"] = int((bspec or {}).get("out_dur_ms", 520))
+    apply_plan["dur_ms"] = transition_choreographer.scale_dur_ms(
+        int((bspec or {}).get("out_dur_ms", 1450)), pace,
+    )
 
   tr_info = transition_choreographer.apply_slide_transition(
       sl, apply_plan, is_wps=is_wps, transition_dur_ms=transition_dur_ms,
@@ -511,7 +514,7 @@ def _render_slide_v2(
   sl_anim_mode = str(sdata.get("anim_mode", eff_anim_mode) or eff_anim_mode).strip().lower()
   sl_anim_style = str(sdata.get("anim_style") or plan.get("anim_style_hint") or "anim_stagger_float").strip()
   anim_count = animation_engine.inject_slide_animations(
-      sl, ctx.anim, anim_mode=sl_anim_mode, style=sl_anim_style, is_wps=is_wps,
+      sl, ctx.anim, anim_mode=sl_anim_mode, style=sl_anim_style, is_wps=is_wps, pace=pace,
   )
 
   return {
@@ -541,6 +544,7 @@ def compile_deck_pptx(
     chrome_style: str = "auto",
     anim_mode: str = "stagger",
     palette_rhythm: str = "editorial_wave",
+    pace: str = "cinema",
     disable_mesh_aura: bool = True,
 ) -> dict[str, Any]:
   """Compile a complete 1920x1080 OOXML-compliant PPTX deck through the 3-pass v2 pipeline."""
@@ -591,6 +595,7 @@ def compile_deck_pptx(
   surface_modes = design_tokens.plan_palette_rhythm(slides_data, template, rhythm=eff_palette_rhythm)
 
   eff_transition_preset = transition_choreographer.resolve_preset_name(transition_preset, template)
+  eff_pace, _ = transition_choreographer.resolve_pace(pace)
   eff_cinema_bridges = str(cinema_bridges or "off").strip().lower()
   eff_anim_mode = str(anim_mode or "stagger").strip().lower()
 
@@ -603,6 +608,7 @@ def compile_deck_pptx(
       cinema_bridges=eff_cinema_bridges,
       serious_register=serious,
       seed=seed_val,
+      pace=eff_pace,
   )
 
   # Ensure spotlight_steps knows whether it's standalone (avoids permanent dimmed trap)
@@ -652,6 +658,7 @@ def compile_deck_pptx(
           asset_dir=asset_dir,
           section_title=sec_title,
           is_wps=is_wps,
+          pace=eff_pace,
       )
       bridge_count += 1
 
@@ -681,6 +688,7 @@ def compile_deck_pptx(
         editable_titles=slide_edit,
         active_effs=active_effs,
         transition_dur_ms=transition_dur_ms,
+        pace=eff_pace,
         credits=(credits if idx == total - 1 else None),
         group_members=group_members,
         bp_dir=bp_dir,
@@ -721,6 +729,7 @@ def compile_deck_pptx(
       "effect_seed": seed_val,
       "seed_source": seed_source,
       "transition_preset": eff_transition_preset,
+      "pace": eff_pace,
       "chrome_style": eff_chrome,
       "anim_mode": eff_anim_mode,
       "palette_rhythm": eff_palette_rhythm,
@@ -753,6 +762,7 @@ def patch_single_slide_pptx(
     chrome_style: str = "auto",
     anim_mode: str = "stagger",
     palette_rhythm: str = "editorial_wave",
+    pace: str = "cinema",
     disable_mesh_aura: bool = True,
 ) -> dict[str, Any]:
   """Hot-patch slide_num (1-based logical blueprint slide) in-place using the v2 3-pass engine."""
@@ -804,6 +814,7 @@ def patch_single_slide_pptx(
   eff_palette_rhythm = str(palette_rhythm or "editorial_wave").strip().lower()
   surface_modes = design_tokens.plan_palette_rhythm(slides_data, template, rhythm=eff_palette_rhythm)
   eff_transition_preset = transition_choreographer.resolve_preset_name(transition_preset, template)
+  eff_pace, _ = transition_choreographer.resolve_pace(pace)
   eff_cinema_bridges = str(cinema_bridges or "off").strip().lower()
   eff_anim_mode = str(anim_mode or "stagger").strip().lower()
 
@@ -816,6 +827,7 @@ def patch_single_slide_pptx(
       cinema_bridges=eff_cinema_bridges,
       serious_register=serious,
       seed=seed_val,
+      pace=eff_pace,
   )
   plan = choreo_plans[idx]
   mode = surface_modes[idx]
@@ -858,6 +870,7 @@ def patch_single_slide_pptx(
       editable_titles=editable_titles,
       active_effs=active_effs,
       transition_dur_ms=transition_dur_ms,
+      pace=eff_pace,
       group_members=group_members,
       bp_dir=bp_dir,
       spotlight_standalone=(spot_count == 1),
@@ -872,6 +885,7 @@ def patch_single_slide_pptx(
       "seed_source": seed_source,
       "effects": sorted(active_effs),
       "transition_preset": eff_transition_preset,
+      "pace": eff_pace,
       "chrome_style": eff_chrome,
       "anim_mode": eff_anim_mode,
       "palette_rhythm": eff_palette_rhythm,

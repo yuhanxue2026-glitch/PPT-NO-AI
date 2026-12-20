@@ -96,12 +96,12 @@ try {
           if ($sg -ne $null) {
             if ($stIdx -eq 1) {
               $ef = $ms.AddEffect($sg, 10, 0, 1) # Click
-              $ef.Timing.Duration = 0.40
+              $ef.Timing.Duration = 0.65
               $ef.Timing.TriggerDelayTime = 0.0
             } else {
               $ef = $ms.AddEffect($sg, 10, 0, 3) # AfterPrevious
-              $ef.Timing.Duration = 0.40
-              $ef.Timing.TriggerDelayTime = 1.45
+              $ef.Timing.Duration = 0.65
+              $ef.Timing.TriggerDelayTime = 1.60
             }
           }
         }
@@ -171,16 +171,16 @@ try {
       $isBridge = Test-IsBridgeSlide $sl
       $sst = $sl.SlideShowTransition
       if ($isBridge) {
-        # Preserve zero-pause cinema bridge auto-advance timing (do NOT overwrite with 3.2s!)
+        # Preserve calibrated cinema bridge auto-advance timing (0s..0.60s hold, never overwrite with 4.2s!)
         $sst.AdvanceOnTime = -1
-        if ([double]$sst.AdvanceTime -gt 0.05) {
-          $sst.AdvanceTime = [single]0.0
+        if ([double]$sst.AdvanceTime -gt 0.60) {
+          $sst.AdvanceTime = [single]0.16
         }
         continue
       }
       $sst.AdvanceOnTime = -1
       $hasAutoSeq = ($sl.TimeLine.MainSequence.Count -ge 2)
-      $sst.AdvanceTime = if ($hasAutoSeq) { [single]4.8 } else { [single]3.2 }
+      $sst.AdvanceTime = if ($hasAutoSeq) { [single]5.4 } else { [single]4.2 }
       if ($hasAutoSeq -and $sl.TimeLine.MainSequence.Item(1).Timing.TriggerType -eq 1) {
         $sl.TimeLine.MainSequence.Item(1).Timing.TriggerType = 2 # WithPrevious
         $sl.TimeLine.MainSequence.Item(1).Timing.TriggerDelayTime = 0.6

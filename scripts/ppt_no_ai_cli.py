@@ -369,6 +369,7 @@ def _resolve_v2_options(
   cli_ch = getattr(args, "chrome", "auto") or "auto"
   cli_am = getattr(args, "anim_mode", None)
   cli_pr = getattr(args, "palette_rhythm", None)
+  cli_pc = getattr(args, "pace", None)
 
   return {
       "transition_preset": cli_tp if cli_tp != "auto" else str(bp.get("transition_preset") or req_d.get("transition_preset") or "auto"),
@@ -376,6 +377,7 @@ def _resolve_v2_options(
       "chrome_style": cli_ch if cli_ch != "auto" else str(bp.get("chrome_style") or req_d.get("chrome_style") or "auto"),
       "anim_mode": cli_am if cli_am is not None else str(bp.get("anim_mode") or req_d.get("anim_mode") or "stagger"),
       "palette_rhythm": cli_pr if cli_pr is not None else str(bp.get("palette_rhythm") or req_d.get("palette_rhythm") or "editorial_wave"),
+      "pace": cli_pc if cli_pc is not None else str(bp.get("pace") or req_d.get("pace") or "cinema"),
   }
 
 
@@ -1196,11 +1198,12 @@ def cmd_build_pptx(args: argparse.Namespace) -> None:
       chrome_style=v2_opts["chrome_style"],
       anim_mode=v2_opts["anim_mode"],
       palette_rhythm=v2_opts["palette_rhythm"],
+      pace=v2_opts["pace"],
   )
   print(
       f"Success! Built PPTX: {res['output']} "
       f"({res['slide_count']} slides / {res['pptx_slide_count']} total w/ {res['bridge_count']} bridges, "
-      f"preset={res['transition_preset']}, chrome={res['chrome_style']}, anim={res['anim_mode']}, seed={res['effect_seed']})"
+      f"preset={res['transition_preset']}, pace={res['pace']}, chrome={res['chrome_style']}, anim={res['anim_mode']}, seed={res['effect_seed']})"
   )
 
 
@@ -1220,6 +1223,7 @@ def cmd_patch_slide(args: argparse.Namespace) -> None:
       chrome_style=v2_opts["chrome_style"],
       anim_mode=v2_opts["anim_mode"],
       palette_rhythm=v2_opts["palette_rhythm"],
+      pace=v2_opts["pace"],
   )
   print(f"Success! Patched slide {res['patched_slide']} ({res['archetype']}) -> {res['output']}")
 
@@ -1377,6 +1381,7 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       chrome_style=v2_opts["chrome_style"],
       anim_mode=v2_opts["anim_mode"],
       palette_rhythm=v2_opts["palette_rhythm"],
+      pace=v2_opts["pace"],
   )
   build_res["seed_source"] = seed_source
 
@@ -1414,6 +1419,7 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       "effect_seed": build_res["effect_seed"],
       "seed_source": seed_source,
       "transition_preset": build_res["transition_preset"],
+      "pace": build_res["pace"],
       "chrome_style": build_res["chrome_style"],
       "anim_mode": build_res["anim_mode"],
       "palette_rhythm": build_res["palette_rhythm"],
@@ -1445,6 +1451,7 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       "player": build_res["target_player"],
       "best_player": build_res["best_player"],
       "transition_preset": build_res["transition_preset"],
+      "pace": build_res["pace"],
       "chrome_style": build_res["chrome_style"],
       "anim_mode": build_res["anim_mode"],
       "palette_rhythm": build_res["palette_rhythm"],
@@ -2044,6 +2051,7 @@ def _add_v2_compile_flags(parser: argparse.ArgumentParser) -> None:
   parser.add_argument("--chrome", default="auto", help="Page chrome style (auto|editorial_minimal|swiss_index|vertical_rail|bottom_ticker|museum_placard|full_bleed_cinema)")
   parser.add_argument("--anim-mode", default=None, choices=["stagger", "subtle", "click", "off"], help="Native OOXML <p:timing> entrance mode")
   parser.add_argument("--palette-rhythm", default=None, choices=["editorial_wave", "light_clean", "dark_keynote", "strict_light", "strict_dark"], help="Deck light/dark/hero rhythm")
+  parser.add_argument("--pace", default=None, choices=["cinema", "grand", "snappy"], help="Transition & animation speed pacing (cinema=1.0x weighted default, grand=1.35x slow luxury, snappy=0.72x brisk)")
 
 
 def main() -> None:

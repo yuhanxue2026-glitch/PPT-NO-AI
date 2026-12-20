@@ -56,9 +56,10 @@ metadata:
    - **常用 v2.0 参数**（拼在同一行末尾）：
      - `--family <流派ID>` / `--template <模板ID>`
      - `--transition-preset cinema_morph|ae_motion_graphics|spatial_3d_stage|tunnel_parallax|editorial_magazine|dramatic_theater|kinetic_swiss|liquid_art|tech_sci_fi|restraint_exec`
-     - `--cinema-bridges auto|chapters|none`（开启 `advTm="0"` 两段零停顿桥接连招）
+     - `--cinema-bridges off|chapters|full`（开启两段式电影桥接连招）
+     - `--pace cinema|grand|snappy`（转场与页内动画节拍：`cinema` 默认电影沉稳 1.35–2.2s / `grand` 超慢仪式感 / `snappy` 利落商务）
      - `--chrome auto|editorial_minimal|swiss_index|vertical_rail|bottom_ticker|museum_placard|full_bleed_cinema`
-     - `--anim-mode auto|stagger|click|none`（页内 OOXML 错峰微浮/点击揭晓）
+     - `--anim-mode stagger|subtle|click|off`（页内 OOXML 错峰微浮/克制淡入/点击揭晓）
      - `--palette-rhythm editorial_wave|light_clean|dark_keynote|strict_light|strict_dark`
      - `--player wps` / `--editable-titles` / `--no-com` / `--media .ppt-no-ai/media.json` / `--task-id <会话ID>` / `--seed <整数>`
 4. **交付说明**：提示用户「平滑切换 Morph、两段零停顿桥接及 GIF 动效需在 PowerPoint/WPS **放映模式**查看，编辑态仅显示静态帧」。

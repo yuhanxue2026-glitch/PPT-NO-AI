@@ -35,6 +35,7 @@ from transition_choreographer import (
     _place_transition,
     build_transition_element,
     get_bridge_spec,
+    scale_dur_ms,
 )
 
 if PIL_OK:
@@ -721,16 +722,19 @@ def insert_cinema_bridge_slide(
     *,
     is_wps: bool = False,
     insert_at_index: int | None = None,
+    pace: str = "cinema",
 ) -> Any:
-  """Insert a zero-pause advTm='0' AE cinema bridge slide tagged [AUTO_BRIDGE] in speaker notes.
+  """Insert a weighted two-stage AE cinema bridge slide tagged [AUTO_BRIDGE] in speaker notes.
 
   Between Slide N (anchors parked offscreen left) -> Bridge (anchors CLOSED full-screen) ->
   Slide N+1 (anchors parked offscreen right), a single presenter click fires a seamless
-  two-stage close-and-reveal Morph sequence!
+  two-stage close-and-reveal Morph sequence with calibrated cinematic hold timing!
   """
   spec = get_bridge_spec(bridge_type) or get_bridge_spec("bridge_ae_strips")
   assert spec is not None
-  in_dur_ms = int(spec.get("in_dur_ms", 420))
+  in_dur_ms = scale_dur_ms(int(spec.get("in_dur_ms", 950)), pace, lo=550, hi=2600)
+  raw_hold = int(spec.get("hold_ms", 140))
+  hold_ms = 0 if raw_hold <= 0 else scale_dur_ms(raw_hold, pace, lo=80, hi=500)
 
   slide = prs.slides.add_slide(blank_layout)
   # Optional repositioning inside presentation sldIdLst
@@ -805,13 +809,13 @@ def insert_cinema_bridge_slide(
   notes_tf = slide.notes_slide.notes_text_frame
   notes_tf.text = f"[AUTO_BRIDGE] {bridge_type} | {section_title}".strip(" |")
 
-  # Configure ZERO-PAUSE auto advance transition (advClick="0" advTm="0" p14:dur="420")
+  # Configure weighted auto-advance transition (advClick="0" advTm=hold_ms p14:dur=in_dur_ms)
   _clear_transitions(slide)
   tr_el = build_transition_element(
       "morph_object",
       dur_ms=in_dur_ms,
       is_wps=is_wps,
-      adv_tm_ms=0,
+      adv_tm_ms=hold_ms,
       adv_click=False,
   )
   _place_transition(slide, tr_el)

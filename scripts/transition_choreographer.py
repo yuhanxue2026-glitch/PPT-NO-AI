@@ -174,10 +174,35 @@ def resolve_preset_name(preset: str | None, template: dict[str, Any] | None = No
   return canon if canon in presets else "cinema_morph"
 
 
+PACE_MULTIPLIERS: dict[str, float] = {
+    "cinema": 1.0,
+    "grand": 1.35,
+    "snappy": 0.72,
+}
+
+
+def resolve_pace(pace: str | None = None) -> tuple[str, float]:
+  """Resolve canonical pacing profile ('cinema'|'grand'|'snappy') and duration multiplier."""
+  key = str(pace or "cinema").strip().lower()
+  if key in ("slow", "epic", "deliberate", "luxury"):
+    key = "grand"
+  elif key in ("fast", "brisk", "quick", "crisp"):
+    key = "snappy"
+  elif key not in PACE_MULTIPLIERS:
+    key = "cinema"
+  return key, PACE_MULTIPLIERS[key]
+
+
+def scale_dur_ms(dur_ms: int, pace: str = "cinema", lo: int = 350, hi: int = 5000) -> int:
+  """Scale a millisecond duration by pacing profile and clamp safely for OOXML p14:dur."""
+  _, mult = resolve_pace(pace)
+  return max(lo, min(hi, int(round(int(dur_ms) * mult))))
+
+
 def _spd_from_dur(dur_ms: int) -> str:
-  if dur_ms <= 650:
+  if dur_ms <= 900:
     return "fast"
-  if dur_ms <= 950:
+  if dur_ms <= 1450:
     return "med"
   return "slow"
 
@@ -420,11 +445,11 @@ def _max_per_deck(tid: str) -> int:
 def _default_dur_ms(tid: str) -> int:
   nat = get_native_transition(tid)
   if nat is not None:
-    return int(nat.get("default_dur_ms", 800))
+    return int(nat.get("default_dur_ms", 1450))
   mfx = get_morph_fx_spec(tid)
   if mfx is not None:
-    return int(mfx.get("default_dur_ms", 900))
-  return 800
+    return int(mfx.get("default_dur_ms", 1700))
+  return 1450
 
 
 def _pick_from_pool(
@@ -502,16 +527,18 @@ def plan_deck_choreography(
     cinema_bridges: str = "off",
     serious_register: bool = True,
     seed: int | None = None,
+    pace: str = "cinema",
 ) -> list[dict[str, Any]]:
   """Compute cohesive per-slide transition, Morph FX & two-stage bridge choreography for a full deck.
 
   Returns a list of dicts (length == len(slides)) containing:
     transition_id, dur_ms, morph_fx, morph_option, outgoing_morph_fx,
     bridge_before, bridge_after, shared_anchors_in, shared_anchors_out,
-    section_index, preset, is_wps, adv_tm_ms, adv_click, anim_style_hint
+    section_index, preset, pace, is_wps, adv_tm_ms, adv_click, anim_style_hint
   """
   catalog = load_catalog()
   resolved_preset = resolve_preset_name(preset, template)
+  resolved_pace, _ = resolve_pace(pace)
   pcfg = catalog["director_presets"][resolved_preset]
   mode = str(transition_mode or "auto").strip().lower()
   bridge_mode = str(cinema_bridges or "off").strip().lower()
@@ -675,8 +702,8 @@ def plan_deck_choreography(
       # Bento explode works cleanly either from bento_grid or synthesized anchor; keep crisp
       pass
 
-    # Compute effective duration and WPS safety
-    eff_dur = explicit_dur if explicit_dur is not None else (_default_dur_ms(chosen_tid) if chosen_tid else 0)
+    # Compute effective duration and WPS safety (scaled by pacing profile unless explicit dur_ms given)
+    eff_dur = explicit_dur if explicit_dur is not None else (scale_dur_ms(_default_dur_ms(chosen_tid), resolved_pace) if chosen_tid else 0)
     morph_fx_id: str | None = None
     morph_opt: str | None = None
 
@@ -686,7 +713,7 @@ def plan_deck_choreography(
         if is_wps:
           # Degrade morph_fx cleanly to varied native WPS transition, skip !!fx anchors
           chosen_tid = mfx_spec.get("wps_fallback", "push_l")
-          eff_dur = explicit_dur if explicit_dur is not None else _default_dur_ms(chosen_tid)
+          eff_dur = explicit_dur if explicit_dur is not None else scale_dur_ms(_default_dur_ms(chosen_tid), resolved_pace)
         else:
           morph_fx_id = chosen_tid
           morph_opt = mfx_spec.get("morph_option", "byObject")
@@ -697,7 +724,7 @@ def plan_deck_choreography(
           if nat and nat.get("xml_kind") != "p_std":
             chosen_tid = nat.get("wps_fallback", "push_l")
             morph_opt = None
-            eff_dur = explicit_dur if explicit_dur is not None else _default_dur_ms(chosen_tid)
+            eff_dur = explicit_dur if explicit_dur is not None else scale_dur_ms(_default_dur_ms(chosen_tid), resolved_pace)
 
       usage[chosen_tid] = usage.get(chosen_tid, 0) + 1
       last_tid = chosen_tid
@@ -712,7 +739,7 @@ def plan_deck_choreography(
         if morph_fx_id is None:
           chosen_tid = "morph_object"
           morph_opt = "byObject"
-          eff_dur = int(bspec.get("out_dur_ms", 520))
+          eff_dur = explicit_dur if explicit_dur is not None else scale_dur_ms(int(bspec.get("out_dur_ms", 1450)), resolved_pace)
 
     plans.append({
         "slide_index": i,
@@ -727,6 +754,7 @@ def plan_deck_choreography(
         "shared_anchors_out": [],
         "section_index": section_idx,
         "preset": resolved_preset,
+        "pace": resolved_pace,
         "is_wps": is_wps,
         "adv_tm_ms": None,
         "adv_click": True,

@@ -10,9 +10,9 @@
 1. **88+ 电影级真实动态转场与动效双引擎（零角落假装饰）**
    - **65 种全四代原生 OOXML 转场**：完整覆盖 `L1 p159:morph`（对象/词/字三粒度）、`L2 p14:*`（32 种 3D/动态内容运镜：`pan`、`reveal`、`flythrough`、`prism(isContent=1)`、`gallery`、`ferris`、`flip`、`switch`、`doors`、`window`、`ripple`、`vortex`、`honeycomb` 等）、`L3 p15:prstTrans`（全部 17 种物理质感变体：`curtains`、`drape`、`pageCurlSingle/Double`、`peelOff`、`wind`、`prestige`、`fallOver`、`fracture`、`origami` 等）与 `L4 p:*` 利落基础转场，**主动剔除土味百叶窗/棋盘格/亮片**。
    - **24 种 AE 级程序化 Morph 魔法（`morph_fx.py`）**：镂空巨字镜头穿洞（650% 放大穿字）、6叶片单反光圈、AE 6条错峰色带拉幕、45° 斜切刀锋、圆形虹膜爆破、三景深视差推镜、Prezi 无限缩放、Ken Burns `<a:srcRect>` 推拉裁切、有机流体大浪席卷、原生 `<a:scene3d>` 3D 透视翻牌与展台倾角、折扇/旋转木马/手风琴展开等。
-   - **5 套 `advTm="0"` 零停顿两段式过场连招（`--cinema-bridges`）**：演讲者只需正常按一次翻页键，自动打出“遮蔽合拢 → 0ms 无缝展开露出新章”的剪辑大片连招。
-   - **10 套导演镜头编排流（`--transition-preset`）**：`cinema_morph`、`ae_motion_graphics`、`spatial_3d_stage`、`tunnel_parallax`、`editorial_magazine`、`dramatic_theater`、`kinetic_swiss`、`liquid_art`、`tech_sci_fi`、`restraint_exec`，支持 WPS 自动优雅降级。
-   - **8 种免 COM 原生 `<p:timing>` 错峰入场动画（`--anim-mode`）**：默认 `stagger` 模式翻页即刻 110ms 轻柔微浮就位，零多余鼠标点击，自动避开 `!!` Morph 锚点。
+   - **5 套两段式过场连招（`--cinema-bridges`）**：演讲者只需正常按一次翻页键，自动打出“沉稳遮蔽合拢 → 轻顿定格 → 舒展展开揭示新章”的剪辑大片连招。
+   - **10 套导演镜头编排流（`--transition-preset`）+ 3 档电影节拍（`--pace cinema|grand|snappy`）**：默认 `cinema` 沉稳权重（1.35–2.2s 电影节奏，杜绝一闪而过），支持 `grand` 超慢仪式感与 `snappy` 利落商务，并支持 WPS 自动优雅降级。
+   - **8 种免 COM 原生 `<p:timing>` 错峰入场动画（`--anim-mode`）**：默认 `stagger` 模式翻页后 600–800ms 柔滑微浮、200ms 错峰就位，零多余鼠标点击，自动避开 `!!` Morph 锚点。
 
 2. **去方格大留白版式体系（28 套版式 × 6 套 Chrome 外框）**
    - **P0 去方格化（Anti-Box）铁律**：80% 正文页彻底去掉冗余矩形卡片框（无框开放式三栏、裸排巨型 KPI、巨幅宣言、全出血杂志图文、出版级原生三线表、精简 ≤3 格 Bento），保持 35–45% 呼吸留白。
@@ -53,8 +53,8 @@ uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py docto
 uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py list-archetypes
 uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py list-transitions
 
-# 3. 一键编译 + 10 维 PowerPoint COM 质检（以标杆蓝图为例）
-uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py auto-build --blueprint examples/v2_keynote_tech_showcase.json --output showcase.pptx --transition-preset ae_motion_graphics --cinema-bridges chapters --anim-mode stagger --palette-rhythm editorial_wave
+# 3. 一键编译 + 10 维 PowerPoint COM 质检（以标杆蓝图为例，默认 cinema 电影沉稳节拍）
+uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py auto-build --blueprint examples/v2_keynote_tech_showcase.json --output showcase.pptx --transition-preset ae_motion_graphics --cinema-bridges chapters --pace cinema --anim-mode stagger --palette-rhythm editorial_wave
 ```
 
 ---
