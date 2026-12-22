@@ -361,12 +361,14 @@ def render_cover_bold_poster(ctx: SlideContext) -> None:
 
 
 def render_section_hero(ctx: SlideContext) -> None:
-  """Couture chapter divider: 180-210pt !!morph_sec_num + !!morph_hero_panel band + 0-3 hairline preview points."""
+  """Maximalist chapter divider: giant bleeding WordArt !!morph_sec_num + organic color washes + WordArt title (zero harsh slabs in rich mode!)."""
   ct = ctx.content
   render_chrome(ctx, bg_img=ct.get("image_path"), draw_bg=True, force_style="full_bleed_cinema", show_page_num=True)
   ink_hx, muted_hx, line_hx, acc_hx = _chrome_palette(ctx)
+  pals = ctx.pop_palette()
+  p0, p1, p2, p3 = pals[0], pals[1], pals[2], pals[3]
 
-  # Left sculptural monolith band (shared !!morph_hero_panel)
+  # Left sculptural monolith anchor: full slab only in minimal mode; vibrant overlapping organic washes + giant tilted WordArt in rich mode!
   band_w = 660.0
   if ctx.c.is_hero:
     band_bg = _blend_hex(ctx.c.bg_hx, ctx.c.ink_hx, 0.14)
@@ -376,50 +378,61 @@ def render_section_hero(ctx: SlideContext) -> None:
     band_bg = hero_c.bg_hx if hero_c.bg_hx.upper() != ctx.c.bg_hx.upper() else ctx.c.acc_hx
     num_col = auto_ink_on(band_bg, dark_ink="#141413", light_ink="#FAF8F4")
 
-  ctx.add_rect(0, 0, band_w, CANVAS_H, fill=band_bg, name="!!morph_hero_panel", anim_role="morph_anchor")
+  if ctx.is_rich():
+    # Bold bleeding organic circle washes instead of a stiff rectangular block!
+    ctx.add_organic_wash(-180, -120, 960, 1280, band_bg, alpha=92 if not ctx.c.is_hero else 34, name="!!morph_hero_panel", anim_role="morph_anchor")
+    ctx.add_organic_wash(180, 560, 580, 580, p2, alpha=24, anim_role="bg")
+    ctx.add_organic_wash(420, -160, 420, 420, p3, alpha=22, anim_role="bg")
+    ctx.add_highlight_strip(60, 910, 480, 14, color=p2, alpha=58, rot=-5.0, anim_role="bg")
+  else:
+    ctx.add_rect(0, 0, band_w, CANVAS_H, fill=band_bg, name="!!morph_hero_panel", anim_role="morph_anchor")
 
-  # Monumental 176pt chapter numeral (shared !!morph_sec_num) — sized cleanly inside band_w
+  # Monumental editable WordArt chapter numeral (shared !!morph_sec_num)
   sec_num = str(ct.get("section_num") or ctx.morph.section_num_str or "01").strip()
-  num_pt = 172.0 if len(sec_num) <= 2 else (136.0 if len(sec_num) <= 4 else 88.0)
-  ctx.add_tb(
-      20, 240, band_w - 40, 540, sec_num,
-      pt=num_pt, col=num_col, role="kpi", bold=True,
-      align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=0.98,
-      min_pt=56.0, name="!!morph_sec_num", anim_role="morph_anchor",
+  num_pt = 216.0 if (ctx.is_rich() and len(sec_num) <= 2) else (172.0 if len(sec_num) <= 2 else (136.0 if len(sec_num) <= 4 else 88.0))
+  wa_num_bot = _blend_hex(num_col, p2, 0.30) if ctx.is_rich() else num_col
+  ctx.add_wordart_tb(
+      -20 if ctx.is_rich() else 20, 210, 720 if ctx.is_rich() else band_w - 40, 620, sec_num,
+      pt=num_pt, top_hex=num_col, bot_hex=wa_num_bot, outline_hex=num_col,
+      outline_pt=0.75 if ctx.is_rich() else 0.3,
+      align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=0.96,
+      min_pt=56.0, rot=(-4.5 if ctx.is_rich() else 0.0),
+      style_variant="kpi_hero", name="!!morph_sec_num", anim_role="morph_anchor",
   )
 
-  # Right expansive open editorial zone
-  rx, rw = 788.0, 1020.0
+  # Right tight full-canvas editorial zone (larger title, less dead margin!)
+  rx, rw = 740.0 if ctx.is_rich() else 788.0, 1110.0 if ctx.is_rich() else 1020.0
   eyebrow = str(ct.get("eyebrow") or ctx.sdata.get("section") or "").strip()
   if eyebrow:
-    ctx.add_tb(
-        rx, 240, rw, 40, eyebrow.upper(),
-        pt=11.0, col=acc_hx, role="eyebrow", bold=False,
-        valign=MSO_ANCHOR.MIDDLE, anim_role="header",
+    ctx.add_stamp_tag(
+        rx, 158 if ctx.is_rich() else 240, rw, 52, eyebrow.upper(),
+        color=(ink_hx if ctx.c.is_hero else p0), rot=(-1.8 if ctx.is_rich() else 0.0),
+        pt=13.0 if ctx.is_rich() else 11.0, anim_role="header",
     )
 
-  ctx.add_rect(rx, 294, 76, 4.5, fill=acc_hx, name="!!morph_accent_bar", anim_role="morph_anchor")
+  ctx.add_rect(rx, 232 if ctx.is_rich() else 294, 128 if ctx.is_rich() else 76, 6.0 if ctx.is_rich() else 4.5, fill=acc_hx, name="!!morph_accent_bar", anim_role="morph_anchor")
 
   title = str(ct.get("title") or "核心章节").strip()
-  ctx.add_tb(
-      rx, 326, rw, 168, title,
-      pt=52.0, col=ink_hx, role="hero", bold=True,
-      valign=MSO_ANCHOR.TOP, ls=1.18, min_pt=30.0, anim_role="header",
+  ctx.add_art_heading(
+      rx, 260 if ctx.is_rich() else 326, rw, 210 if ctx.is_rich() else 168, title,
+      pt=64.0 if ctx.is_rich() else 52.0, col_hex=ink_hx, accent_hex=(p2 if ctx.c.is_hero else p1),
+      role="hero", style_variant="hero",
+      valign=MSO_ANCHOR.TOP, ls=1.14, min_pt=32.0, anim_role="header",
   )
 
   subtitle = str(ct.get("subtitle") or "").strip()
   if subtitle:
     ctx.add_tb(
-        rx, 504, min(rw, 920.0), 124, subtitle,
-        pt=18.5, col=muted_hx, role="body",
-        valign=MSO_ANCHOR.TOP, ls=1.52, min_pt=13.5, anim_role="item_0",
+        rx, 482 if ctx.is_rich() else 504, min(rw, 1020.0), 146 if ctx.is_rich() else 124, subtitle,
+        pt=22.0 if ctx.is_rich() else 18.5, col=muted_hx, role="body",
+        valign=MSO_ANCHOR.TOP, ls=1.48, min_pt=14.0, anim_role="item_0",
     )
 
-  # 0-3 preview items separated ONLY by whisper-thin hairlines (anti-box!)
+  # 0-3 preview items with colorful WordArt numbers & angled highlight accents (zero boxes!)
   raw_pts = list(ct.get("preview_points") or [])[:3]
   if raw_pts:
-    y0 = 664.0
-    step_y = 76.0
+    y0 = 656.0 if ctx.is_rich() else 664.0
+    step_y = 92.0 if ctx.is_rich() else 76.0
     for idx_p, item in enumerate(raw_pts):
       if isinstance(item, dict):
         pt_txt = str(item.get("title") or item.get("text") or item.get("heading") or "").strip()
@@ -428,24 +441,26 @@ def render_section_hero(ctx: SlideContext) -> None:
       if not pt_txt:
         continue
       ry = y0 + idx_p * step_y
-      ctx.add_line(rx, ry, rw, 0.75, color=line_hx, alpha=85, anim_role=f"item_{idx_p + 1}")
-      ctx.add_tb(
-          rx, ry + 14, 64, 48, f"{idx_p + 1:02d}",
-          pt=13.0, col=acc_hx, role="mono", bold=True,
+      item_col = ink_hx if ctx.c.is_hero else pals[idx_p % len(pals)]
+      ctx.add_line(rx, ry, rw, 1.0, color=line_hx, alpha=70, anim_role=f"item_{idx_p + 1}")
+      ctx.add_art_heading(
+          rx, ry + 10, 86, 68, f"{idx_p + 1:02d}",
+          pt=30.0 if ctx.is_rich() else 15.0, col_hex=item_col, style_variant="kpi",
           valign=MSO_ANCHOR.MIDDLE, ls=1.0, anim_role=f"item_{idx_p + 1}",
       )
       ctx.add_tb(
-          rx + 74, ry + 14, rw - 74, 48, pt_txt,
-          pt=15.5, col=ink_hx, role="body",
-          valign=MSO_ANCHOR.MIDDLE, ls=1.32, anim_role=f"item_{idx_p + 1}",
+          rx + 96 if ctx.is_rich() else rx + 74, ry + 14, rw - 96, 60, pt_txt,
+          pt=19.0 if ctx.is_rich() else 15.5, col=ink_hx, role="body", bold=ctx.is_rich(),
+          valign=MSO_ANCHOR.MIDDLE, ls=1.30, anim_role=f"item_{idx_p + 1}",
       )
-    ctx.add_line(rx, y0 + len(raw_pts) * step_y, rw, 0.75, color=line_hx, alpha=85, anim_role="callout")
+    ctx.add_line(rx, y0 + len(raw_pts) * step_y, rw, 1.0, color=line_hx, alpha=70, anim_role="callout")
 
 
 def render_wave_bridge(ctx: SlideContext) -> None:
-  """Dual-surface pivot bridge (100% backward compatible with v1 wave_bridge + panel/diagonal/minimal variants)."""
+  """Dual-surface pivot bridge: expressive overlapping washes + WordArt on both sides (zero harsh slab boxes in rich mode!)."""
   ct = ctx.content
   render_chrome(ctx, bg_img=ct.get("image_path"), draw_bg=True, force_style="full_bleed_cinema", show_page_num=True)
+  pals = ctx.pop_palette()
 
   split_style = str(ct.get("split_style") or "panel").strip().lower()
   if split_style not in ("panel", "diagonal", "minimal"):
@@ -453,7 +468,6 @@ def render_wave_bridge(ctx: SlideContext) -> None:
   wave_side = str(ct.get("wave_side") or "right").strip().lower()
   is_panel_right = (wave_side != "left")
 
-  # Partner surface colors for high-contrast day/night transition
   if ctx.c.is_hero:
     cd = ctx.colors_for("light")
   else:
@@ -462,15 +476,27 @@ def render_wave_bridge(ctx: SlideContext) -> None:
   l_ink, l_muted, l_line, l_acc = _chrome_palette(ctx)
   r_ink, r_muted, r_acc = cd.ink_hx, cd.muted_hx, cd.acc_hx
 
-  if split_style == "minimal":
-    # Pure open two-column typographic split divided by a razor vertical accent spine
+  if ctx.is_rich():
+    # Bold diagonal/circular organic contrast sweep — zero stiff rectangular split boxes!
+    if is_panel_right:
+      _add_diagonal_panel(ctx, cd.bg_hx, right_side=True, name="!!morph_hero_panel")
+      ctx.add_organic_wash(1220, -140, 760, 760, pals[2], alpha=16, anim_role="bg")
+      ctx.add_highlight_strip(884, 180, 14, 720, color=l_acc, alpha=58, rot=9.0, name="!!morph_accent_bar", anim_role="morph_anchor")
+      left_x, left_w, left_align = 64.0, 810.0, PP_ALIGN.LEFT
+      right_x, right_w, right_align = 1090.0, 760.0, PP_ALIGN.RIGHT
+    else:
+      _add_diagonal_panel(ctx, cd.bg_hx, right_side=False, name="!!morph_hero_panel")
+      ctx.add_organic_wash(-120, 420, 760, 760, pals[2], alpha=16, anim_role="bg")
+      ctx.add_highlight_strip(960, 180, 14, 720, color=l_acc, alpha=58, rot=-9.0, name="!!morph_accent_bar", anim_role="morph_anchor")
+      left_x, left_w, left_align = 1046.0, 810.0, PP_ALIGN.RIGHT
+      right_x, right_w, right_align = 64.0, 760.0, PP_ALIGN.LEFT
+    p_ink, p_muted, p_acc = r_ink, r_muted, r_acc
+  elif split_style == "minimal":
     spine_x = 955.0
     ctx.add_rect(spine_x, 152, 8.0, 776.0, fill=l_acc, name="!!morph_hero_panel", anim_role="morph_anchor")
     p_ink, p_muted, p_acc = l_ink, l_muted, l_acc
-    left_x, left_w = 104.0, 760.0
-    right_x, right_w = 1056.0, 760.0
-    right_align = PP_ALIGN.LEFT
-    left_align = PP_ALIGN.LEFT
+    left_x, left_w, left_align = 104.0, 760.0, PP_ALIGN.LEFT
+    right_x, right_w, right_align = 1056.0, 760.0, PP_ALIGN.LEFT
   elif split_style == "diagonal":
     _add_diagonal_panel(ctx, cd.bg_hx, right_side=is_panel_right, name="!!morph_hero_panel")
     p_ink, p_muted, p_acc = r_ink, r_muted, r_acc
@@ -480,7 +506,7 @@ def render_wave_bridge(ctx: SlideContext) -> None:
     else:
       left_x, left_w, left_align = 1064.0, 760.0, PP_ALIGN.RIGHT
       right_x, right_w, right_align = 96.0, 688.0, PP_ALIGN.LEFT
-  else:  # "panel"
+  else:
     if is_panel_right:
       ctx.add_rect(1032, 0, 888, CANVAS_H, fill=cd.bg_hx, name="!!morph_hero_panel", anim_role="morph_anchor")
       ctx.add_rect(1032, 0, 4.0, CANVAS_H, fill=l_acc, name="!!morph_accent_bar", anim_role="morph_anchor")
@@ -493,54 +519,58 @@ def render_wave_bridge(ctx: SlideContext) -> None:
       right_x, right_w, right_align = 96.0, 704.0, PP_ALIGN.LEFT
     p_ink, p_muted, p_acc = r_ink, r_muted, r_acc
 
-  # Left narrative column (outgoing thesis / context)
+  # Left narrative column — bold WordArt art_title + larger fuller copy
   left_eyebrow = str(ct.get("left_eyebrow") or "").strip()
   if left_eyebrow:
-    ctx.add_tb(
-        left_x, 168, left_w, 42, left_eyebrow.upper(),
-        pt=11.0, col=l_acc, role="eyebrow", align=left_align, anim_role="header",
+    ctx.add_stamp_tag(
+        left_x, 120 if ctx.is_rich() else 168, left_w, 52, left_eyebrow.upper(),
+        color=l_acc, rot=(-2.0 if left_align == PP_ALIGN.LEFT else 2.0),
+        pt=13.0 if ctx.is_rich() else 11.0, align=left_align, anim_role="header",
     )
   art_title = str(ct.get("art_title") or "").strip()
   if art_title:
-    _maybe_art_title(
-        ctx, art_title, left_x, 218, min(left_w, 540.0) if left_align == PP_ALIGN.LEFT else left_w, 108,
-        align=left_align, pt=36.0, ink_hx=l_ink, sec_hx=ctx.c.sec_hx, anim_role="header",
+    ctx.add_art_heading(
+        left_x, 186 if ctx.is_rich() else 218, left_w, 134 if ctx.is_rich() else 108, art_title,
+        pt=56.0 if ctx.is_rich() else 36.0, col_hex=l_ink, accent_hex=pals[0],
+        style_variant="hero", align=left_align, ls=1.12, min_pt=28.0, anim_role="header",
     )
   left_heading = str(ct.get("left_heading") or "").strip()
   if left_heading:
     ctx.add_tb(
-        left_x, 356, left_w, 156, left_heading,
-        pt=24.0, col=l_ink, role="serif", bold=True,
-        align=left_align, ls=1.36, min_pt=16.0, anim_role="item_0",
+        left_x, 344 if ctx.is_rich() else 356, left_w, 176 if ctx.is_rich() else 156, left_heading,
+        pt=29.0 if ctx.is_rich() else 24.0, col=l_ink, role="serif", bold=True,
+        align=left_align, ls=1.32, min_pt=18.0, anim_role="item_0",
     )
   left_body = str(ct.get("left_body") or "").strip()
   if left_body:
     ctx.add_tb(
-        left_x, 532, left_w - 40 if left_align == PP_ALIGN.LEFT else left_w, 224, left_body,
-        pt=15.5, col=l_muted, role="body",
-        align=left_align, ls=1.62, min_pt=12.0, anim_role="item_1",
+        left_x, 540 if ctx.is_rich() else 532, left_w - 24 if left_align == PP_ALIGN.LEFT else left_w, 250 if ctx.is_rich() else 224, left_body,
+        pt=18.0 if ctx.is_rich() else 15.5, col=l_muted, role="body",
+        align=left_align, ls=1.56, min_pt=13.0, anim_role="item_1",
     )
-  bar_x = left_x if left_align == PP_ALIGN.LEFT else (left_x + left_w - 112)
-  ctx.add_rect(bar_x, 782, 112, 3.5, fill=l_line if split_style == "minimal" else ctx.c.sec_hx, anim_role="callout")
+  bar_x = left_x if left_align == PP_ALIGN.LEFT else (left_x + left_w - 136)
+  ctx.add_highlight_strip(bar_x, 822 if ctx.is_rich() else 782, 136, 10, color=l_acc, alpha=68, rot=-1.5, anim_role="callout")
 
-  # Right/pivot column (incoming chapter / turning point)
+  # Right/pivot column — massive WordArt right_title!
   right_eyebrow = str(ct.get("right_eyebrow") or "").strip()
   if right_eyebrow:
-    ctx.add_tb(
-        right_x, 316, right_w, 44, right_eyebrow.upper(),
-        pt=11.0, col=p_acc, role="eyebrow", align=right_align, anim_role="item_1",
+    ctx.add_stamp_tag(
+        right_x, 254 if ctx.is_rich() else 316, right_w, 52, right_eyebrow.upper(),
+        color=p_acc, rot=(2.0 if right_align == PP_ALIGN.RIGHT else -2.0),
+        pt=13.0 if ctx.is_rich() else 11.0, align=right_align, anim_role="item_1",
     )
   right_title = str(ct.get("right_title") or "").strip()
   if right_title:
-    ctx.add_tb(
-        right_x, 372, right_w, 168, right_title,
-        pt=44.0, col=p_ink, role="hero", bold=True,
-        align=right_align, valign=MSO_ANCHOR.MIDDLE, ls=1.16, min_pt=26.0, anim_role="item_2",
+    ctx.add_art_heading(
+        right_x, 326 if ctx.is_rich() else 372, right_w, 210 if ctx.is_rich() else 168, right_title,
+        pt=62.0 if ctx.is_rich() else 44.0, col_hex=p_ink, accent_hex=p_acc,
+        style_variant="hero", align=right_align, valign=MSO_ANCHOR.MIDDLE,
+        ls=1.12, min_pt=30.0, anim_role="item_2",
     )
   right_body = str(ct.get("right_body") or "").strip()
   if right_body:
     ctx.add_tb(
-        right_x, 560, right_w, 180, right_body,
-        pt=15.5, col=p_muted, role="body",
-        align=right_align, ls=1.58, min_pt=12.0, anim_role="callout",
+        right_x, 558 if ctx.is_rich() else 560, right_w, 220 if ctx.is_rich() else 180, right_body,
+        pt=18.5 if ctx.is_rich() else 15.5, col=p_muted, role="body",
+        align=right_align, ls=1.54, min_pt=13.0, anim_role="callout",
     )

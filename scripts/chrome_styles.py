@@ -42,7 +42,7 @@ CHROME_STYLES: tuple[str, ...] = (
     "full_bleed_cinema",
 )
 
-# Shared core safe intersection: x in [104, 1832] (1728px), y in [86, 988] (902px)
+# Minimal (master) wide-margin SafeBoxes
 SAFE_BOXES: dict[str, SafeBox] = {
     "editorial_minimal": SafeBox(88.0, 68.0, 1744.0, 938.0),
     "swiss_index": SafeBox(88.0, 86.0, 1744.0, 916.0),
@@ -50,6 +50,16 @@ SAFE_BOXES: dict[str, SafeBox] = {
     "bottom_ticker": SafeBox(88.0, 56.0, 1744.0, 932.0),
     "museum_placard": SafeBox(88.0, 80.0, 1744.0, 920.0),
     "full_bleed_cinema": SafeBox(88.0, 64.0, 1744.0, 952.0),
+}
+
+# Human-craft RICH tight SafeBoxes (default: minimize dead whitespace, fill 90-95% of canvas!)
+RICH_SAFE_BOXES: dict[str, SafeBox] = {
+    "editorial_minimal": SafeBox(44.0, 52.0, 1832.0, 962.0),
+    "swiss_index": SafeBox(44.0, 66.0, 1832.0, 944.0),
+    "vertical_rail": SafeBox(74.0, 38.0, 1806.0, 980.0),
+    "bottom_ticker": SafeBox(44.0, 38.0, 1832.0, 960.0),
+    "museum_placard": SafeBox(48.0, 50.0, 1824.0, 956.0),
+    "full_bleed_cinema": SafeBox(44.0, 38.0, 1832.0, 984.0),
 }
 
 # Restraint textures safe to auto-render (cheap mesh blobs & heavy grids are deliberately excluded)
@@ -100,10 +110,11 @@ def normalize_chrome_style(style: str | None, fallback: str = "editorial_minimal
   return fallback if fallback in CHROME_STYLES else "editorial_minimal"
 
 
-def get_safe_box(chrome_style: str) -> SafeBox:
-  """Return the exact SafeBox coordinates reserved by the requested chrome style."""
+def get_safe_box(chrome_style: str, density: str = "rich") -> SafeBox:
+  """Return the exact SafeBox coordinates reserved by the requested chrome style & density."""
   canon = normalize_chrome_style(chrome_style)
-  sb = SAFE_BOXES[canon]
+  table = RICH_SAFE_BOXES if str(density or "rich").strip().lower() == "rich" else SAFE_BOXES
+  sb = table[canon]
   return SafeBox(sb.x, sb.y, sb.w, sb.h)
 
 
@@ -312,16 +323,26 @@ def _render_swiss_index(ctx: SlideContext, sec_txt: str, foot: str, show_page_nu
   badge_fg = ctx.c.bg_hx if ctx.c.is_hero else ctx.c.on_acc_hx
   sec_num = ctx.morph.section_num_str or f"{max(1, ctx.morph.section_index):02d}"
 
-  # Solid top-left index badge
+  # Solid top-left index badge (borderless WordArt numeral + highlight slash in rich mode!)
   if show_page_num:
-    ctx.add_rect(88, 22, 48, 34, fill=badge_bg, anim_role="chrome")
-    ctx.add_tb(
-        88, 22, 48, 34, f"{pg:02d}",
-        pt=11.0, col=badge_fg, role="mono", bold=True,
-        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.0,
-        anim_role="chrome", autofit=False,
-    )
-    txt_x = 152
+    if ctx.is_rich():
+      ctx.add_highlight_strip(84, 38, 56, 10, color=badge_bg, alpha=52, rot=-3.0, anim_role="chrome")
+      ctx.add_tb(
+          80, 18, 64, 40, f"{pg:02d}",
+          pt=14.0, col=badge_bg, role="kpi", bold=True,
+          align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.0,
+          anim_role="chrome", autofit=False,
+      )
+      txt_x = 156
+    else:
+      ctx.add_rect(88, 22, 48, 34, fill=badge_bg, anim_role="chrome")
+      ctx.add_tb(
+          88, 22, 48, 34, f"{pg:02d}",
+          pt=11.0, col=badge_fg, role="mono", bold=True,
+          align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.0,
+          anim_role="chrome", autofit=False,
+      )
+      txt_x = 152
   else:
     txt_x = 88
 
@@ -471,7 +492,33 @@ def _render_museum_placard(ctx: SlideContext, sec_txt: str, foot: str, show_page
   c = ctx.c
   fg, muted, line_hx, acc_hx = _chrome_text_colors(ctx)
 
-  # Clean 36px gallery margin with 1pt hairline mat frame
+  if ctx.is_rich():
+    # Open frameless gallery corners — zero heavy full-canvas mat box!
+    for (cx, cy, cw, ch) in (
+        (24, 24, 48, 3.0), (24, 24, 3.0, 48),
+        (1848, 24, 48, 3.0), (1893, 24, 3.0, 48),
+        (24, 1053, 48, 3.0), (24, 1008, 3.0, 48),
+        (1848, 1053, 48, 3.0), (1893, 1008, 3.0, 48),
+    ):
+      ctx.add_rect(cx, cy, cw, ch, fill=acc_hx, alpha=72, anim_role="chrome")
+    if foot:
+      ctx.add_tb(
+          52, 1014, 1340, 34, foot,
+          pt=9.5, col=muted, role="body",
+          valign=MSO_ANCHOR.MIDDLE, ls=1.0, anim_role="chrome", autofit=False,
+      )
+    label_str = f"{(sec_txt or 'FEATURED').strip()[:22]}   ·   {pg:02d}" if show_page_num else (sec_txt or "").strip()[:22]
+    if label_str:
+      ctx.add_highlight_strip(1440, 1018, 420, 14, color=acc_hx, alpha=22, rot=-1.2, anim_role="chrome")
+      ctx.add_tb(
+          1440, 1008, 420, 40, label_str,
+          pt=10.5, col=fg, role="eyebrow", bold=True,
+          align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, ls=1.0,
+          anim_role="chrome", autofit=False,
+      )
+    return
+
+  # Clean 36px gallery margin with 1pt hairline mat frame (minimal mode only)
   ctx.add_rect(
       36, 36, 1848, 1008,
       fill=None, border=line_hx, border_pt=1.0, anim_role="chrome",
@@ -546,10 +593,12 @@ def render_chrome(
   """Render clean background + differentiated Chrome frame and return the active SafeBox."""
   fallback = str(ctx.template.get("chrome_style") or "editorial_minimal")
   style = normalize_chrome_style(force_style or ctx.chrome_style, fallback=fallback)
-  sb = get_safe_box(style)
+  sb = get_safe_box(style, density=ctx.density)
   ctx.safe_box = sb
 
   _draw_background(ctx, bg_img, draw_bg=draw_bg, style=style)
+  if draw_bg and ctx.is_rich():
+    ctx.add_human_flourish_layer()
 
   sec_txt = " ".join(str(ctx.sdata.get("section") or "").split())
   foot = " ".join(str(ctx.sdata.get("footnote") or "").split())

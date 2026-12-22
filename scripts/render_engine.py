@@ -403,6 +403,8 @@ def _render_slide_v2(
     active_effs: set[str],
     transition_dur_ms: int | None,
     pace: str = "cinema",
+    density: str = "rich",
+    wordart_mode: str = "all",
     credits: list[str] | None = None,
     group_members: list[str] | None = None,
     bp_dir: Path | None = None,
@@ -414,7 +416,7 @@ def _render_slide_v2(
   """Execute Pass 2 (archetype + Morph FX + transition) & Pass 3 (<p:timing> animation) for one slide."""
   colors_resolver = lambda m: design_tokens.resolve_theme_colors(template, m)
   cur_colors = colors_resolver(mode)
-  safe_box = chrome_styles.get_safe_box(eff_chrome)
+  safe_box = chrome_styles.get_safe_box(eff_chrome, density=density)
   arch = resolve_archetype(sdata.get("archetype", "three_pillars"))
   sec_idx = int(plan.get("section_index", 1))
   sec_num_str = f"{sec_idx:02d}"
@@ -452,6 +454,8 @@ def _render_slide_v2(
       is_wps=is_wps,
       editable_titles=editable_titles,
       chrome_style=eff_chrome,
+      density=density,
+      wordart_mode=wordart_mode,
       active_effects=active_effs,
       bp_dir=bp_dir,
       attribution_map=attribution_map,
@@ -545,6 +549,8 @@ def compile_deck_pptx(
     anim_mode: str = "stagger",
     palette_rhythm: str = "editorial_wave",
     pace: str = "cinema",
+    density: str = "rich",
+    wordart_mode: str = "all",
     disable_mesh_aura: bool = True,
 ) -> dict[str, Any]:
   """Compile a complete 1920x1080 OOXML-compliant PPTX deck through the 3-pass v2 pipeline."""
@@ -600,6 +606,12 @@ def compile_deck_pptx(
 
   eff_transition_preset = transition_choreographer.resolve_preset_name(transition_preset, template)
   eff_pace, _ = transition_choreographer.resolve_pace(pace)
+  eff_density = str(density or "rich").strip().lower()
+  if eff_density not in ("rich", "balanced", "minimal"):
+    eff_density = "rich"
+  eff_wordart = str(wordart_mode or "all").strip().lower()
+  if eff_wordart not in ("all", "hero", "off"):
+    eff_wordart = "all"
   eff_cinema_bridges = str(cinema_bridges or "off").strip().lower()
   eff_anim_mode = str(anim_mode or "stagger").strip().lower()
 
@@ -693,6 +705,8 @@ def compile_deck_pptx(
         active_effs=active_effs,
         transition_dur_ms=transition_dur_ms,
         pace=eff_pace,
+        density=eff_density,
+        wordart_mode=eff_wordart,
         credits=(credits if idx == total - 1 else None),
         group_members=group_members,
         bp_dir=bp_dir,
@@ -734,6 +748,8 @@ def compile_deck_pptx(
       "seed_source": seed_source,
       "transition_preset": eff_transition_preset,
       "pace": eff_pace,
+      "density": eff_density,
+      "wordart_mode": eff_wordart,
       "chrome_style": eff_chrome,
       "anim_mode": eff_anim_mode,
       "palette_rhythm": eff_palette_rhythm,
@@ -767,6 +783,8 @@ def patch_single_slide_pptx(
     anim_mode: str = "stagger",
     palette_rhythm: str = "editorial_wave",
     pace: str = "cinema",
+    density: str = "rich",
+    wordart_mode: str = "all",
     disable_mesh_aura: bool = True,
 ) -> dict[str, Any]:
   """Hot-patch slide_num (1-based logical blueprint slide) in-place using the v2 3-pass engine."""
@@ -819,6 +837,12 @@ def patch_single_slide_pptx(
   surface_modes = design_tokens.plan_palette_rhythm(slides_data, template, rhythm=eff_palette_rhythm)
   eff_transition_preset = transition_choreographer.resolve_preset_name(transition_preset, template)
   eff_pace, _ = transition_choreographer.resolve_pace(pace)
+  eff_density = str(density or "rich").strip().lower()
+  if eff_density not in ("rich", "balanced", "minimal"):
+    eff_density = "rich"
+  eff_wordart = str(wordart_mode or "all").strip().lower()
+  if eff_wordart not in ("all", "hero", "off"):
+    eff_wordart = "all"
   eff_cinema_bridges = str(cinema_bridges or "off").strip().lower()
   eff_anim_mode = str(anim_mode or "stagger").strip().lower()
 
@@ -880,6 +904,8 @@ def patch_single_slide_pptx(
       active_effs=active_effs,
       transition_dur_ms=transition_dur_ms,
       pace=eff_pace,
+      density=eff_density,
+      wordart_mode=eff_wordart,
       group_members=group_members,
       bp_dir=bp_dir,
       spotlight_standalone=(spot_count == 1),
@@ -895,6 +921,8 @@ def patch_single_slide_pptx(
       "effects": sorted(active_effs),
       "transition_preset": eff_transition_preset,
       "pace": eff_pace,
+      "density": eff_density,
+      "wordart_mode": eff_wordart,
       "chrome_style": eff_chrome,
       "anim_mode": eff_anim_mode,
       "palette_rhythm": eff_palette_rhythm,

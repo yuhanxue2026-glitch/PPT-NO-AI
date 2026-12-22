@@ -14,10 +14,11 @@
    - **10 套导演镜头编排流（`--transition-preset`）+ 3 档电影节拍（`--pace cinema|grand|snappy`）**：默认 `cinema` 沉稳权重（1.35–2.2s 电影节奏，杜绝一闪而过），支持 `grand` 超慢仪式感与 `snappy` 利落商务，并支持 WPS 自动优雅降级。
    - **8 种免 COM 原生 `<p:timing>` 错峰入场动画（`--anim-mode`）**：默认 `stagger` 模式翻页后 600–800ms 柔滑微浮、200ms 错峰就位，零多余鼠标点击，自动避开 `!!` Morph 锚点。
 
-2. **去方格大留白版式体系（28 套版式 × 6 套 Chrome 外框）**
-   - **P0 去方格化（Anti-Box）铁律**：80% 正文页彻底去掉冗余矩形卡片框（无框开放式三栏、裸排巨型 KPI、巨幅宣言、全出血杂志图文、出版级原生三线表、精简 ≤3 格 Bento），保持 35–45% 呼吸留白。
-   - **28 套高精度版式**：涵盖封面/章节（5）、叙事/网格/对比（8）、数据大屏/图表/三线表（6）、流程/象限/分层架构/闭环飞轮（6）、结论/封底/双栏文献（3）。
-   - **6 套差异化 Chrome 框架（`--chrome`）**：`editorial_minimal`、`swiss_index`、`vertical_rail`、`bottom_ticker`、`museum_placard`、`full_bleed_cinema`，彻底终结千篇一律的页眉页脚壳子。
+2. **活人感花活满幅美学（默认 `--density rich` + `--wordart-mode all` · 告别性冷淡极简）**
+   - **极简只是大师的模板，不是通用默认**：人类做出来的好看 PPT 核心是**花（丰富色系、重叠色晕、荧光笔划、胶带斜贴、出血水印）+ 活/乱（微倾错落、反刻板对称、5 套轮换拼贴底纹）+ 满（少留白、90–95% 画布利用率、大字大图）**。
+   - **能用艺术字就用艺术字**：全篇所有标题、章节号、KPI 数字、金句与分栏小标题默认采用 **100% 个人可编辑 DrawingML 原生艺术字**（渐变填充 + 细轮廓光 + 投影）。
+   - **能不用方框就不用方框**：彻底清除卡片框、矩阵底板、架构图 20+ 线框模块与飞轮矩形框；仅在用户明确需要时才可选 `--density minimal`。
+   - **28 套高精度版式 × 6 套 Chrome 框架**：涵盖封面/章节（5）、叙事/拼贴/对比（8）、数据大屏/图表/三线表（6）、流程/象限/分层架构/闭环飞轮（6）、结论/封底/双栏文献（3）。
 
 3. **去 AI 味 10 大美学流派（70 套色板）+ 双轨真字体排印**
    - **10 大出版与工业美学流派**：`editorial-magazine`、`swiss-modernism`、`architectural-monograph`、`eastern-epigraphy`、`keynote-industrial`、`academic-prestige`、`cinema-documentary`、`bold-poster-studio`、`museum-botanical`、`executive-consulting`（每流派 7 套）。

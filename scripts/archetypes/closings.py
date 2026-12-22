@@ -66,29 +66,27 @@ def render_summary_takeaways(ctx: SlideContext) -> None:
   sb = render_chrome(ctx)
   ink_hx, muted_hx, line_hx, acc_hx = _chrome_palette(ctx)
 
-  # Top header spanning full left zone
+  # Top header spanning full left zone — WordArt!
   eyebrow = str(ct.get("eyebrow") or "SUMMARY · 核心结论").strip()
   title = str(ct.get("title") or "核心结论与下一步行动").strip()
-  ctx.add_tb(
-      sb.x, sb.y + 6, sb.w * 0.66, 36, eyebrow.upper(),
-      pt=10.5, col=acc_hx, role="eyebrow", anim_role="header",
-  )
-  ctx.add_tb(
-      sb.x, sb.y + 42, sb.w * 0.72, 84, title,
-      pt=38.0, col=ink_hx, role="hero", bold=True,
-      ls=1.18, min_pt=24.0, anim_role="header",
+  pals = ctx.pop_palette()
+  ctx.add_stamp_tag(sb.x, sb.y + 2, sb.w * 0.72, 38, eyebrow.upper(), color=acc_hx, rot=-1.2, pt=12.5 if ctx.is_rich() else 10.5, anim_role="header")
+  ctx.add_art_heading(
+      sb.x, sb.y + 40, sb.w * 0.80, 92, title,
+      pt=46.0 if ctx.is_rich() else 38.0, col_hex=ink_hx, accent_hex=pals[0],
+      style_variant="section", ls=1.14, min_pt=24.0, anim_role="header",
   )
 
-  # Left 62%: completely open unboxed rows separated by single hairlines
+  # Left 62%: completely open unboxed rows with multi-hue WordArt numerals & larger copy
   left_w = sb.w * 0.615
   takeaways = list(ct.get("takeaways") or ct.get("items") or [])[:4]
   if not takeaways:
     takeaways = [{"heading": "核心洞察", "body": "请补充 3–4 条关键结论。"}]
 
-  list_top = sb.y + 158.0
-  list_h = sb.bottom - list_top - 14.0
+  list_top = sb.y + (146.0 if ctx.is_rich() else 158.0)
+  list_h = sb.bottom - list_top - 10.0
   row_step = list_h / float(len(takeaways))
-  num_col_w = 104.0
+  num_col_w = 118.0 if ctx.is_rich() else 104.0
 
   for i, tk in enumerate(takeaways):
     if isinstance(tk, dict):
@@ -101,61 +99,76 @@ def render_summary_takeaways(ctx: SlideContext) -> None:
       t_num = f"{i + 1:02d}"
 
     ry = list_top + i * row_step
-    ctx.add_tb(
-        sb.x, ry + 12, num_col_w, min(88.0, row_step - 24), t_num,
-        pt=38.0 if len(takeaways) <= 3 else 32.0, col=acc_hx, role="kpi", bold=True,
-        valign=MSO_ANCHOR.TOP, ls=1.0, anim_role=f"item_{i}",
+    tcol = ink_hx if ctx.c.is_hero else pals[i % len(pals)]
+    ctx.add_art_heading(
+        sb.x, ry + 8, num_col_w, min(102.0, row_step - 16), t_num,
+        pt=56.0 if (ctx.is_rich() and len(takeaways) <= 3) else 44.0,
+        col_hex=tcol, style_variant="kpi", valign=MSO_ANCHOR.TOP, ls=0.98,
+        anim_role=f"item_{i}",
     )
-    ctx.add_tb(
-        sb.x + num_col_w + 16, ry + 10, left_w - num_col_w - 28, min(56.0, row_step * 0.42), t_head,
-        pt=20.0 if len(takeaways) <= 3 else 18.0, col=ink_hx, role="serif", bold=True,
-        valign=MSO_ANCHOR.TOP, ls=1.28, min_pt=14.0, anim_role=f"item_{i}",
+    ctx.add_art_heading(
+        sb.x + num_col_w + 14, ry + 10, left_w - num_col_w - 22, min(62.0, row_step * 0.44), t_head,
+        pt=24.0 if (ctx.is_rich() and len(takeaways) <= 3) else 20.0,
+        col_hex=ink_hx, accent_hex=tcol, style_variant="accent",
+        valign=MSO_ANCHOR.TOP, ls=1.22, min_pt=14.5, anim_role=f"item_{i}",
     )
     if t_body:
       ctx.add_tb(
-          sb.x + num_col_w + 16, ry + min(62.0, row_step * 0.40), left_w - num_col_w - 28, max(54.0, row_step * 0.50), t_body,
-          pt=14.2 if len(takeaways) <= 3 else 13.0, col=muted_hx, role="body",
-          valign=MSO_ANCHOR.TOP, ls=1.52, min_pt=11.0, anim_role=f"item_{i}",
+          sb.x + num_col_w + 14, ry + min(68.0, row_step * 0.42), left_w - num_col_w - 22, max(54.0, row_step * 0.48), t_body,
+          pt=16.5 if (ctx.is_rich() and len(takeaways) <= 3) else 14.5, col=muted_hx, role="body",
+          valign=MSO_ANCHOR.TOP, ls=1.48, min_pt=11.5, anim_role=f"item_{i}",
       )
     if i < len(takeaways) - 1:
-      ctx.add_line(sb.x, ry + row_step - 6, left_w, 0.75, color=line_hx, alpha=88, anim_role=f"item_{i}")
+      ctx.add_line(sb.x, ry + row_step - 4, left_w, 0.85, color=tcol, alpha=45, anim_role=f"item_{i}")
 
-  # Right 34%: single high-contrast CTA monolith (zero nested cards inside!)
-  cta_w = sb.w * 0.34
+  # Right 34%: ZERO monolith rectangle box in rich mode! Open vibrant CTA over soft organic circle wash!
+  cta_w = sb.w * 0.345
   cta_x = sb.right - cta_w
-  cta_y = sb.y + 144.0
-  cta_h = sb.bottom - cta_y - 16.0
+  cta_y = sb.y + 132.0
+  cta_h = sb.bottom - cta_y - 12.0
   cta_bg, cta_ink, cta_muted = _cta_panel_colors(ctx)
 
-  ctx.add_rect(cta_x, cta_y, cta_w, cta_h, fill=cta_bg, anim_role="callout")
-  pad = 54.0
-  ctx.add_rect(cta_x + pad, cta_y + pad, 62, 4.0, fill=cta_ink, anim_role="callout")
+  if ctx.is_rich():
+    ctx.add_organic_wash(cta_x - 36, cta_y + 10, cta_w + 90, cta_h + 40, pals[0], alpha=16, anim_role="callout")
+    ctx.add_organic_wash(cta_x + 40, cta_y + cta_h * 0.45, cta_w * 0.90, cta_w * 0.90, pals[2], alpha=15, anim_role="callout")
+    ctx.add_highlight_strip(cta_x + 12, cta_y + 14, 12.0, cta_h - 32, color=pals[0], alpha=72, rot=0.0, anim_role="callout")
+    use_ink = ink_hx
+    use_muted = muted_hx
+    use_kicker = pals[0]
+    pad = 44.0
+  else:
+    ctx.add_rect(cta_x, cta_y, cta_w, cta_h, fill=cta_bg, anim_role="callout")
+    pad = 54.0
+    ctx.add_rect(cta_x + pad, cta_y + pad, 62, 4.0, fill=cta_ink, anim_role="callout")
+    use_ink = cta_ink
+    use_muted = cta_muted
+    use_kicker = cta_muted
 
   cta_kicker = str(ct.get("cta_kicker") or "NEXT STEP · 下一步行动").strip()
   cta_title = str(ct.get("cta_title") or "立即启动").strip()
   cta_body = str(ct.get("cta_body") or "").strip()
   cta_meta = str(ct.get("cta_meta") or ct.get("contact") or "").strip()
 
-  ctx.add_tb(
-      cta_x + pad, cta_y + pad + 26, cta_w - pad * 2, 36, cta_kicker.upper(),
-      pt=10.5, col=cta_muted, role="eyebrow", anim_role="callout",
+  ctx.add_stamp_tag(
+      cta_x + pad, cta_y + pad + 14, cta_w - pad - 12, 48, cta_kicker.upper(),
+      color=use_kicker, rot=-1.8, pt=12.5 if ctx.is_rich() else 10.5, anim_role="callout",
   )
-  ctx.add_tb(
-      cta_x + pad, cta_y + pad + 76, cta_w - pad * 2, 148, cta_title,
-      pt=31.0, col=cta_ink, role="hero", bold=True,
-      ls=1.22, min_pt=20.0, anim_role="callout",
+  ctx.add_art_heading(
+      cta_x + pad, cta_y + pad + 72, cta_w - pad - 12, 174, cta_title,
+      pt=44.0 if ctx.is_rich() else 31.0, col_hex=use_ink, accent_hex=pals[0],
+      style_variant="hero", ls=1.18, min_pt=22.0, anim_role="callout",
   )
   if cta_body:
     ctx.add_tb(
-        cta_x + pad, cta_y + pad + 236, cta_w - pad * 2, max(160.0, cta_h - 400.0), cta_body,
-        pt=15.0, col=cta_muted, role="body",
-        ls=1.60, min_pt=12.0, anim_role="callout",
+        cta_x + pad, cta_y + pad + 258, cta_w - pad - 12, max(160.0, cta_h - 400.0), cta_body,
+        pt=17.5 if ctx.is_rich() else 15.0, col=use_muted, role="body",
+        ls=1.56, min_pt=12.5, anim_role="callout",
     )
   if cta_meta:
-    ctx.add_line(cta_x + pad, cta_y + cta_h - 102, cta_w - pad * 2, 0.85, color=cta_ink, alpha=35, anim_role="callout")
+    ctx.add_line(cta_x + pad, cta_y + cta_h - 92, cta_w - pad - 12, 0.9, color=use_kicker, alpha=45, anim_role="callout")
     ctx.add_tb(
-        cta_x + pad, cta_y + cta_h - 86, cta_w - pad * 2, 48, cta_meta,
-        pt=11.5, col=cta_muted, role="mono",
+        cta_x + pad, cta_y + cta_h - 78, cta_w - pad - 12, 48, cta_meta,
+        pt=13.0 if ctx.is_rich() else 11.5, col=use_muted, role="mono", bold=True,
         valign=MSO_ANCHOR.MIDDLE, ls=1.25, anim_role="callout",
     )
 
@@ -306,22 +319,28 @@ def _draw_ref_row(
 def render_references_grid(ctx: SlideContext) -> None:
   """Academic bibliography & image credits (auto-switches to clean 2-column layout when items > 7, up to 14)."""
   ct = ctx.content
-  sb = render_chrome(ctx)
+  img_path = ct.get("image_path") or ct.get("bg_image_path")
+  has_photo = ctx.add_photo_backdrop(img_path, scrim_style="paper_veil", name="!!backdrop_photo") if img_path else False
+  sb = render_chrome(
+      ctx,
+      draw_bg=not has_photo,
+      force_style=("full_bleed_cinema" if has_photo else None),
+  )
   ink_hx, muted_hx, line_hx, acc_hx = _chrome_palette(ctx)
 
   eyebrow = str(ct.get("eyebrow") or "REFERENCES · 学术溯源").strip()
   title = str(ct.get("title") or "参考文献与官方数据公报").strip()
 
-  ctx.add_tb(
-      sb.x, sb.y + 4, sb.w, 34, eyebrow.upper(),
-      pt=10.5, col=acc_hx, role="eyebrow", anim_role="header",
+  ctx.add_stamp_tag(
+      sb.x, sb.y + 2, sb.w, 48, eyebrow.upper(),
+      color=acc_hx, rot=-1.0, pt=11.5, anim_role="header",
   )
-  ctx.add_tb(
-      sb.x, sb.y + 38, sb.w, 72, title,
-      pt=31.0, col=ink_hx, role="serif", bold=True,
-      ls=1.18, min_pt=22.0, anim_role="header",
+  ctx.add_art_heading(
+      sb.x, sb.y + 54, sb.w, 78, title,
+      pt=38.0 if ctx.is_rich() else 31.0, col_hex=ink_hx, accent_hex=acc_hx,
+      style_variant="section", ls=1.14, min_pt=22.0, anim_role="header",
   )
-  ctx.add_line(sb.x, sb.y + 118, sb.w, 2.0, color=acc_hx, anim_role="header")
+  ctx.add_highlight_strip(sb.x, sb.y + 136, sb.w, 5.0 if ctx.is_rich() else 2.0, color=acc_hx, alpha=78, rot=0.0, anim_role="header")
 
   items: list[dict[str, str]] = []
   for idx_r, raw_it in enumerate(ct.get("items") or []):
@@ -351,7 +370,7 @@ def render_references_grid(ctx: SlideContext) -> None:
     )
     return
 
-  body_y = sb.y + 136.0
+  body_y = sb.y + 156.0
   body_h = sb.bottom - body_y - 10.0
 
   if len(items) <= 7:

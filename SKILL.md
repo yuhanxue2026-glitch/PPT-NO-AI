@@ -26,6 +26,10 @@ metadata:
    - **AI 自绘模型与数量红线**：图片可搜索获取（`fetch-media` 或模型联网搜高清无水印横图），**也可自绘——但仅限 Gemini 与 GPT 模型可自绘，且全篇自绘最多 2 张，严禁用于第 1 页与最后 1 页**（需在蓝图或 `media.json` 标明 `"image_source": "ai_generated", "image_generator": "gemini"|"gpt"`；其他所有模型一律只准用真实搜图，禁止自绘）。
    - **全篇 100% 个人可编辑**：默认开启原生可编辑艺术字与文本框（`editable_titles=true`），所有底图、插图、标题艺术字、正文与图表均可直接在 PowerPoint/WPS 中单独选中、改字、换图。
    - **中国大陆搜图规则**：最多调 1 次 `fetch-media`；若 `ssl_error`/`timeout`/`network_error` 或空结果，立即停止重试，改由模型自带联网搜图下载高清无水印实景图至 `.ppt-no-ai/media/` 并写 `media.json`（禁水印图、无审图号地图、国徽国旗）。
+7. **活人感美学铁律（默认 `--density rich` + `--wordart-mode all` —— 极简只是大师模板，不是通用默认）**：
+   - **能用艺术字就用艺术字**：全篇所有标题、章节巨号、KPI 核心数字、金句宣言、分栏小标题与结论标题均默认使用 **100% 个人可编辑的 DrawingML 原生艺术字**（渐变填充 + 轮廓光 + 立体投影 + 中文字体锁定）。
+   - **能不用方框就不用方框**：彻底摒弃满屏矩形卡片框、厚重色块板与带边框小模块；改用大字排版、荧光笔划、斜贴纸胶带条、重叠半透明有机色晕与圆环直接落在画布上。
+   - **能少留白就少留白（高密满幅 + 花和乱）**：默认 `rich` 档把画布利用率拉至 **90–95%**，放大字号与视觉图面积；通过 4 色协调撞色、跨页出血倾斜大字水印、微倾错落排版与 5 套轮换拼贴装饰层营造真实“活人感”的热闹与层次。只有当用户明确要求极简风/大师性冷淡风时，才切 `--density minimal`。
 
 ---
 
@@ -67,6 +71,8 @@ metadata:
      - `--transition-preset cinema_morph|ae_motion_graphics|spatial_3d_stage|tunnel_parallax|editorial_magazine|dramatic_theater|kinetic_swiss|liquid_art|tech_sci_fi|restraint_exec`
      - `--cinema-bridges off|chapters|full`（开启两段式电影桥接连招）
      - `--pace cinema|grand|snappy`（转场与页内动画节拍：`cinema` 默认电影沉稳 1.35–2.2s / `grand` 超慢仪式感 / `snappy` 利落商务）
+     - `--density rich|balanced|minimal`（默认 **`rich` 活人感花活满幅少留白**；仅用户明确要求极简大师风时传 `minimal`）
+     - `--wordart-mode all|hero|off`（默认 **`all` 能用艺术字就全用艺术字**）
      - `--chrome auto|editorial_minimal|swiss_index|vertical_rail|bottom_ticker|museum_placard|full_bleed_cinema`
      - `--anim-mode stagger|subtle|click|off`（页内 OOXML 错峰微浮/克制淡入/点击揭晓）
      - `--palette-rhythm editorial_wave|light_clean|dark_keynote|strict_light|strict_dark`

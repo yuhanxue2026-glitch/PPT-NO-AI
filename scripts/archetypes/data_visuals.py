@@ -106,21 +106,28 @@ def _render_art_or_title(
         return
     except Exception:
       pass
-  ctx.add_tb(x, y, w, h, txt, pt=pt, col=ctx.c.ink, role="title", bold=True, ls=1.18, min_pt=22.0, anim_role=anim_role)
+  ctx.add_art_heading(
+      x, y, w, h, txt,
+      pt=(pt + 6.0 if ctx.is_rich() and pt < 42 else pt),
+      col_hex=ctx.c.ink_hx, role="title",
+      style_variant=("hero" if pt >= 46 else "section"),
+      ls=1.14, min_pt=22.0, anim_role=anim_role,
+  )
 
 
 def _draw_header(ctx: SlideContext, sb: SafeBox, eyebrow: str, title: str, subtitle: str = "") -> float:
-  y = sb.y + 6.0
+  y = sb.y + 2.0
   if str(eyebrow or "").strip():
-    ctx.add_tb(sb.x, y, sb.w * 0.85, 36, eyebrow, pt=11.5, col=ctx.c.acc, role="eyebrow", bold=True, anim_role="header")
-    y += 38.0
+    ctx.add_stamp_tag(sb.x, y, sb.w * 0.85, 48, eyebrow, color=ctx.c.acc_hx, rot=-1.0, pt=12.0 if ctx.is_rich() else 11.5, anim_role="header")
+    y += 48.0 if ctx.is_rich() else 40.0
   if str(title or "").strip():
-    _render_art_or_title(ctx, title, sb.x, y, sb.w * 0.94, 64, pt=32.0, anim_role="header")
-    y += 66.0
+    th = 76.0 if ctx.is_rich() else 64.0
+    _render_art_or_title(ctx, title, sb.x, y, sb.w * 0.96, th, pt=40.0 if ctx.is_rich() else 32.0, anim_role="header")
+    y += th + 4.0
   if str(subtitle or "").strip():
-    ctx.add_tb(sb.x, y, sb.w * 0.86, 40, subtitle, pt=14.8, col=ctx.c.muted, role="body", ls=1.34, min_pt=11.5, anim_role="header")
-    y += 44.0
-  return y + 12.0
+    ctx.add_tb(sb.x, y, sb.w * 0.92, 42, subtitle, pt=16.5 if ctx.is_rich() else 14.8, col=ctx.c.muted, role="body", ls=1.30, min_pt=12.0, anim_role="header")
+    y += 46.0
+  return y + (6.0 if ctx.is_rich() else 12.0)
 
 
 def _add_kpi_value_unit(
@@ -175,6 +182,12 @@ def _add_kpi_value_unit(
   r_val.font.bold = True
   r_val.font.color.rgb = col if col is not None else ctx.c.ink
   _set_run_fonts_and_spacing(r_val, cjk_f, lat_f, spc=-30)
+  if ctx.use_wordart(is_hero_level=True):
+    from slide_primitives import _apply_run_text_effects
+    top_hx = tuple_to_hex((r_val.font.color.rgb[0], r_val.font.color.rgb[1], r_val.font.color.rgb[2])) if col is not None else ctx.c.ink_hx
+    pals = ctx.pop_palette()
+    bot_hx = ctx.mix_hex(top_hx, pals[2] if ctx.c.is_dark or ctx.c.is_hero else ctx.c.ink_hx, 0.36)
+    _apply_run_text_effects(r_val, grad_top_hex=top_hx, grad_bot_hex=bot_hx, outline_hex=top_hx, outline_pt=0.45, shadow_alpha=52000, shadow_blur_pt=8.0, shadow_dist_pt=2.8)
 
   if u_str:
     r_u = p.add_run()
@@ -274,34 +287,41 @@ def render_kpi_dashboard(ctx: SlideContext) -> None:
     gutter = 56.0 if n <= 3 else 36.0
     col_w = (sb.w - gutter * (n - 1)) / n
 
-    pt_num = 86.0 if n <= 2 else (76.0 if n == 3 else 62.0)
+    pals = ctx.pop_palette()
+    pt_num = 96.0 if (ctx.is_rich() and n <= 2) else (88.0 if (ctx.is_rich() and n == 3) else (76.0 if ctx.is_rich() else (86.0 if n <= 2 else (76.0 if n == 3 else 62.0))))
+    stagger_y = [0.0, 30.0, -10.0, 22.0] if ctx.is_rich() else [0.0, 0.0, 0.0, 0.0]
 
     for i, kpi in enumerate(kpis):
       kx = sb.x + i * (col_w + gutter)
-      if i > 0:
-        ctx.add_line(kx - gutter * 0.5, band_top + 18, 0.75, min(280.0, band_bot - band_top - 24), color=c.line, alpha=58, anim_role="header")
+      k_top = band_top + stagger_y[i % len(stagger_y)]
+      kcol_hx = c.ink_hx if c.is_hero else pals[i % len(pals)]
 
-      # Single thin top accent rule — ZERO boxes!
-      ctx.add_line(kx, band_top, col_w, (2.5 if i == 0 else 1.0), color=(c.acc if i == 0 else c.line), anim_role=f"item_{i}", anim_group=i)
+      if ctx.is_rich():
+        ctx.add_organic_wash(kx - 14, k_top + 10, min(col_w * 0.72, 230), min(col_w * 0.72, 230), kcol_hx, alpha=14, anim_role="bg")
+        ctx.add_highlight_strip(kx, k_top, col_w * 0.72, 9.0, color=kcol_hx, alpha=58, rot=(-1.6 if i % 2 == 0 else 1.4), anim_role=f"item_{i}", anim_group=i)
+      else:
+        if i > 0:
+          ctx.add_line(kx - gutter * 0.5, band_top + 18, 0.75, min(280.0, band_bot - band_top - 24), color=c.line, alpha=58, anim_role="header")
+        ctx.add_line(kx, band_top, col_w, (2.5 if i == 0 else 1.0), color=(c.acc if i == 0 else c.line), anim_role=f"item_{i}", anim_group=i)
 
       delta = str(kpi.get("delta") or "").strip()
       if delta:
-        ctx.add_tb(kx, band_top + 22, col_w, 28, delta, pt=12.5, col=c.acc, role="mono", bold=True, anim_role=f"item_{i}", anim_group=i)
+        ctx.add_stamp_tag(kx, k_top + 18, col_w, 34, delta, color=kcol_hx, rot=(-2.2 if i % 2 == 0 else 1.8), pt=13.5 if ctx.is_rich() else 12.5, anim_role=f"item_{i}", anim_group=i)
 
       _add_kpi_value_unit(
-          ctx, kx, band_top + 54, col_w, 134,
+          ctx, kx, k_top + 56, col_w, 152 if ctx.is_rich() else 134,
           str(kpi.get("value", "")),
           str(kpi.get("unit", "")),
-          pt_num=pt_num, pt_unit=26.0 if n <= 3 else 20.0,
-          col=(c.acc if i == 0 and not c.is_hero else c.ink),
+          pt_num=pt_num, pt_unit=28.0 if n <= 3 else 22.0,
+          col=rgb(kcol_hx),
           unit_col=c.muted,
           anim_role=f"item_{i}", anim_group=i,
       )
 
-      lbl_y = band_top + 204
-      ctx.add_tb(kx, lbl_y, col_w, 42, kpi.get("label", ""), pt=17.5 if n <= 3 else 15.5, col=c.ink, role="title", bold=True, ls=1.28, min_pt=13.0, anim_role=f"item_{i}", anim_group=i)
+      lbl_y = k_top + (220 if ctx.is_rich() else 204)
+      ctx.add_art_heading(kx, lbl_y, col_w, 48, kpi.get("label", ""), pt=21.0 if (ctx.is_rich() and n <= 3) else (18.5 if ctx.is_rich() else 15.5), col_hex=c.ink_hx, accent_hex=kcol_hx, style_variant="accent", ls=1.24, min_pt=13.5, anim_role=f"item_{i}", anim_group=i)
       if kpi.get("desc"):
-        ctx.add_tb(kx, lbl_y + 46, col_w, max(68.0, band_bot - lbl_y - 46), kpi["desc"], pt=13.5, col=c.muted, role="body", ls=1.54, min_pt=11.0, anim_role=f"item_{i}", anim_group=i)
+        ctx.add_tb(kx, lbl_y + 52, col_w, max(68.0, band_bot - lbl_y - 44), kpi["desc"], pt=15.5 if ctx.is_rich() else 13.5, col=c.muted, role="body", ls=1.48, min_pt=11.5, anim_role=f"item_{i}", anim_group=i)
 
   # Borderless bottom insight strip
   ins_t = str(ct.get("insight_title") or "").strip()
@@ -488,8 +508,8 @@ def render_bar_ranking_chart(ctx: SlideContext) -> None:
   ry = y0 + 22.0
   hero = ct.get("hero_stat") if isinstance(ct.get("hero_stat"), dict) else None
   if hero and str(hero.get("value", "")).strip():
-    ctx.add_tb(right_x, ry, right_w, 96, str(hero["value"]), pt=66.0, col=(c.ink if c.is_hero else c.acc), role="kpi", bold=True, ls=1.0, min_pt=38.0, anim_role="callout")
-    ry += 100.0
+    ctx.add_art_heading(right_x, ry, right_w, 118 if ctx.is_rich() else 96, str(hero["value"]), pt=82.0 if ctx.is_rich() else 66.0, col_hex=(c.ink_hx if c.is_hero else c.acc_hx), style_variant="kpi_hero", ls=1.0, min_pt=40.0, anim_role="callout")
+    ry += 120.0 if ctx.is_rich() else 100.0
     if hero.get("label"):
       ctx.add_tb(right_x, ry, right_w, 54, str(hero["label"]), pt=14.0, col=c.muted, role="body", ls=1.40, min_pt=11.0, anim_role="callout")
       ry += 66.0
@@ -549,7 +569,7 @@ def render_donut_breakdown(ctx: SlideContext) -> None:
   cy_hole = ry_ring + ring_sz * 0.5
   hole_w = ring_sz * 0.54
   if ct.get("center_value"):
-    ctx.add_tb(cx_hole - hole_w * 0.5, cy_hole - 62, hole_w, 88, str(ct["center_value"]), pt=42.0, col=c.ink, role="kpi", bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.BOTTOM, min_pt=24.0, anim_role="visual")
+    ctx.add_art_heading(cx_hole - hole_w * 0.5, cy_hole - 68, hole_w, 98, str(ct["center_value"]), pt=54.0 if ctx.is_rich() else 42.0, col_hex=c.ink_hx, style_variant="kpi_hero", align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.BOTTOM, min_pt=26.0, anim_role="visual")
   if ct.get("center_label"):
     ctx.add_tb(cx_hole - hole_w * 0.5, cy_hole + 28, hole_w, 42, str(ct["center_label"]), pt=13.5, col=c.muted, role="body", align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.TOP, min_pt=10.5, anim_role="visual")
 
@@ -570,7 +590,7 @@ def render_donut_breakdown(ctx: SlideContext) -> None:
     ctx.add_oval(lx, sy + 26, 14, 14, fill=dot_hx, anim_role=f"item_{si}", anim_group=si)
     ctx.add_tb(lx + 28, sy + 14, lw - 180, 38, seg.get("name", ""), pt=17.5, col=c.ink, role="title", bold=True, valign=MSO_ANCHOR.MIDDLE, min_pt=13.0, anim_role=f"item_{si}", anim_group=si)
     pct_txt = str(seg.get("pct_text") or f"{(max(0.0, float(seg.get('value', 0) or 0)) / total_v) * 100:.1f}%")
-    ctx.add_tb(lx + lw - 156, sy + 6, 156, 58, pct_txt, pt=25.0, col=(dot_hx if si == 0 else c.ink), role="kpi", bold=True, align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, min_pt=16.0, anim_role=f"item_{si}", anim_group=si)
+    ctx.add_art_heading(lx + lw - 166, sy + 2, 166, 62, pct_txt, pt=34.0 if ctx.is_rich() else 25.0, col_hex=(dot_hx if (ctx.is_rich() or si == 0) else c.ink_hx), style_variant="kpi", align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, min_pt=18.0, anim_role=f"item_{si}", anim_group=si)
     if seg.get("desc"):
       ctx.add_tb(lx + 28, sy + 56, lw - 28, max(38.0, row_h - 68), seg["desc"], pt=13.0, col=c.muted, role="body", ls=1.45, min_pt=10.5, anim_role=f"item_{si}", anim_group=si)
 

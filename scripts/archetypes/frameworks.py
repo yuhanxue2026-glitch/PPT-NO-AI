@@ -106,7 +106,13 @@ def _render_art_or_title(
         return
     except Exception:
       pass
-  ctx.add_tb(x, y, w, h, txt, pt=pt, col=ctx.c.ink, role="title", bold=True, ls=1.18, valign=MSO_ANCHOR.MIDDLE, min_pt=22.0, anim_role=anim_role)
+  ctx.add_art_heading(
+      x, y, w, h, txt,
+      pt=(pt + 6.0 if ctx.is_rich() and pt < 42 else pt),
+      col_hex=ctx.c.ink_hx, role="title",
+      style_variant=("hero" if pt >= 46 else "section"),
+      valign=MSO_ANCHOR.MIDDLE, ls=1.14, min_pt=22.0, anim_role=anim_role,
+  )
 
 
 def _draw_header(ctx: SlideContext, sb: SafeBox, eyebrow: str, title: str, subtitle: str = "", *, split_legacy: bool = False) -> float:
@@ -116,28 +122,29 @@ def _draw_header(ctx: SlideContext, sb: SafeBox, eyebrow: str, title: str, subti
   sub = str(subtitle or "").strip()
 
   if split_legacy and ttl and len(ttl) <= 10 and (eye or sub):
-    left_w = min(440.0, sb.w * 0.27)
-    _render_art_or_title(ctx, ttl, sb.x, sb.y + 8, left_w, 92, pt=38.0)
-    ctx.add_line(sb.x + left_w + 20, sb.y + 22, 1.0, 64, color=c.line, alpha=80, anim_role="header")
-    rx = sb.x + left_w + 48
+    left_w = min(480.0, sb.w * 0.28)
+    _render_art_or_title(ctx, ttl, sb.x, sb.y + 4, left_w, 98, pt=42.0)
+    ctx.add_highlight_strip(sb.x + left_w + 18, sb.y + 18, 6.0, 66, color=c.acc_hx, alpha=68, rot=2.0, anim_role="header")
+    rx = sb.x + left_w + 46
     rw = sb.right - rx
     if eye:
-      ctx.add_tb(rx, sb.y + 18, rw, 30, eye, pt=11.5, col=c.acc, role="eyebrow", bold=True, anim_role="header")
+      ctx.add_stamp_tag(rx, sb.y + 12, rw, 34, eye, color=c.acc_hx, rot=-1.2, pt=12.5 if ctx.is_rich() else 11.5, anim_role="header")
     if sub:
-      ctx.add_tb(rx, sb.y + 48, rw, 50, sub, pt=16.0, col=c.muted, role="body", ls=1.34, min_pt=12.0, anim_role="header")
-    return sb.y + 124.0
+      ctx.add_tb(rx, sb.y + 48, rw, 52, sub, pt=17.5 if ctx.is_rich() else 16.0, col=c.muted, role="body", ls=1.32, min_pt=12.0, anim_role="header")
+    return sb.y + 116.0
 
-  y = sb.y + 8.0
+  y = sb.y + 2.0
   if eye:
-    ctx.add_tb(sb.x, y, sb.w * 0.85, 28, eye, pt=11.5, col=c.acc, role="eyebrow", bold=True, anim_role="header")
-    y += 32.0
+    ctx.add_stamp_tag(sb.x, y, sb.w * 0.85, 48, eye, color=c.acc_hx, rot=-1.0, pt=12.0 if ctx.is_rich() else 11.5, anim_role="header")
+    y += 48.0 if ctx.is_rich() else 36.0
   if ttl:
-    _render_art_or_title(ctx, ttl, sb.x, y, sb.w * 0.92, 54, pt=32.0)
-    y += 58.0
+    th = 74.0 if ctx.is_rich() else 56.0
+    _render_art_or_title(ctx, ttl, sb.x, y, sb.w * 0.96, th, pt=40.0 if ctx.is_rich() else 32.0)
+    y += th + 4.0
   if sub:
-    ctx.add_tb(sb.x, y, sb.w * 0.86, 36, sub, pt=14.8, col=c.muted, role="body", ls=1.34, min_pt=11.5, anim_role="header")
+    ctx.add_tb(sb.x, y, sb.w * 0.92, 40, sub, pt=16.5 if ctx.is_rich() else 14.8, col=c.muted, role="body", ls=1.30, min_pt=11.5, anim_role="header")
     y += 42.0
-  return y + 14.0
+  return y + (6.0 if ctx.is_rich() else 14.0)
 
 
 # ======================================================================
@@ -183,26 +190,32 @@ def render_scroll_timeline(ctx: SlideContext) -> None:
       ctx.add_tb(cx, scr_y + 268, col_w, max(140.0, scr_h - 320), it.get("body", ""), pt=14.5, col=c.muted, role="body", ls=1.60, min_pt=11.5, anim_role=f"item_{k}", anim_group=k)
     return
 
-  # Modern / Swiss / Tech / Consulting / Editorial: borderless horizontal timeline rail!
-  gutter = 64.0
+  # Modern / Swiss / Tech / Consulting / Editorial: bold colorful timeline rail + WordArt!
+  pals = ctx.pop_palette()
+  gutter = 46.0 if ctx.is_rich() else 64.0
   col_w = (sb.w - gutter * (n - 1)) / n
-  rail_y = y0 + 138.0
-  ctx.add_line(sb.x, rail_y, sb.w, 1.5, color=c.line, alpha=80, anim_role="header")
-  # Subtle highlight span up to last milestone dot
-  ctx.add_line(sb.x, rail_y - 0.5, col_w * 0.35 + (col_w + gutter) * max(0, n - 1), 2.5, color=c.acc, alpha=40, anim_role="header")
+  rail_y = y0 + (120.0 if ctx.is_rich() else 138.0)
+  ctx.add_highlight_strip(sb.x, rail_y - 3.0, sb.w, 6.0 if ctx.is_rich() else 1.5, color=pals[0], alpha=42 if ctx.is_rich() else 25, rot=0.0, anim_role="header")
 
   for k, it in enumerate(items):
     cx = sb.x + k * (col_w + gutter)
-    # Period above rail
-    ctx.add_tb(cx, rail_y - 72, col_w, 42, it.get("period", ""), pt=14.5, col=(c.acc if k == 0 else c.ink), role="mono", bold=True, valign=MSO_ANCHOR.BOTTOM, anim_role=f"item_{k}", anim_group=k)
+    kcol = pals[k % len(pals)]
+    # Period above rail (WordArt!)
+    ctx.add_art_heading(
+        cx, rail_y - 84, col_w, 56, it.get("period", ""),
+        pt=22.0 if ctx.is_rich() else 15.0, col_hex=kcol, style_variant="accent",
+        valign=MSO_ANCHOR.BOTTOM, rot=(-1.5 if ctx.is_rich() else 0.0),
+        anim_role=f"item_{k}", anim_group=k,
+    )
     # Milestone circle node sitting directly on the rail
-    node_sz = 20.0
-    is_solid = (k == 0 or k == n - 1)
-    ctx.add_oval(cx, rail_y - node_sz * 0.5, node_sz, node_sz, fill=(c.acc if is_solid else c.bg), border=c.acc, border_pt=2.5, anim_role=f"item_{k}", anim_group=k)
-    # Heading & airy body below rail (ZERO boxes!)
-    ctx.add_tb(cx, rail_y + 42, col_w, 134, it.get("heading", ""), pt=22.0, col=c.ink, role="title", bold=True, ls=1.32, min_pt=15.0, anim_role=f"item_{k}", anim_group=k)
-    ctx.add_line(cx, rail_y + 188, 52.0, 2.5, color=(c.acc if k == 0 else c.line), anim_role=f"item_{k}", anim_group=k)
-    ctx.add_tb(cx, rail_y + 216, col_w, max(160.0, sb.bottom - 38.0 - (rail_y + 216)), it.get("body", ""), pt=14.8, col=c.muted, role="body", ls=1.64, min_pt=11.5, anim_role=f"item_{k}", anim_group=k)
+    node_sz = 30.0 if ctx.is_rich() else 20.0
+    ctx.add_oval(cx, rail_y - node_sz * 0.5, node_sz, node_sz, fill=kcol, border=None, anim_role=f"item_{k}", anim_group=k)
+    if ctx.is_rich():
+      ctx.add_organic_wash(cx - 18, rail_y + 20, 180, 180, kcol, alpha=14, anim_role="bg")
+    # Heading & fuller body below rail (ZERO boxes!)
+    ctx.add_art_heading(cx, rail_y + 38, col_w, 134, it.get("heading", ""), pt=28.0 if ctx.is_rich() else 22.0, col_hex=c.ink_hx, accent_hex=kcol, style_variant="section", ls=1.24, min_pt=16.0, anim_role=f"item_{k}", anim_group=k)
+    ctx.add_highlight_strip(cx, rail_y + 182, 74.0, 7.0, color=kcol, alpha=66, rot=-1.2, anim_role=f"item_{k}", anim_group=k)
+    ctx.add_tb(cx, rail_y + 206, col_w, max(160.0, sb.bottom - 26.0 - (rail_y + 206)), it.get("body", ""), pt=16.5 if ctx.is_rich() else 14.8, col=c.ink if ctx.is_rich() else c.muted, role="body", ls=1.54, min_pt=12.0, anim_role=f"item_{k}", anim_group=k)
 
 
 # ======================================================================
@@ -251,8 +264,12 @@ def render_timeline_sequence(ctx: SlideContext) -> None:
       seq[0] += 1
       return f"{pfx}{seq[0]:02d}"
 
-    # Left stage narrative card (minimal hairline border)
-    ctx.add_rect(panel_x, panel_y, panel_w, panel_h, fill=c.surf, border=c.line, border_pt=0.9, name=nm(), anim_role="static")
+    # Left stage narrative — ZERO border box in rich mode!
+    if ctx.is_rich():
+      ctx.add_rect(panel_x, panel_y, panel_w, panel_h, fill=c.bg, border=None, name=nm(), anim_role="static")
+      ctx.add_highlight_strip(panel_x, panel_y + 8, 9.0, panel_h - 16, color=c.acc_hx, alpha=72, rot=0.0, name=nm(), anim_role="static")
+    else:
+      ctx.add_rect(panel_x, panel_y, panel_w, panel_h, fill=c.surf, border=c.line, border_pt=0.9, name=nm(), anim_role="static")
     pad = 40.0
     iw = panel_w - 2 * pad
     ctx.add_tb(panel_x + pad, panel_y + 22, iw, 48, st.get("badge", ""), pt=15.5, col=c.acc, role="mono", bold=True, valign=MSO_ANCHOR.MIDDLE, name=nm(), anim_role="static")
@@ -297,9 +314,9 @@ def render_timeline_sequence(ctx: SlideContext) -> None:
       is_lit = ti < lit_ticks
       ctx.add_oval(tx, ty, 10.0 if is_lit else 6.0, 10.0 if is_lit else 6.0, fill=(c.acc if is_lit else c.line), name=nm(), anim_role="static")
 
-    ctx.add_tb(dial_cx - 160, dial_cy - 122, 320, 36, "同频坐标", pt=12.0, col=c.muted, role="eyebrow", align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, name=nm(), anim_role="static")
-    ctx.add_tb(dial_cx - 180, dial_cy - 76, 360, 128, st.get("dial_big", ""), pt=60.0, col=c.ink, role="kpi", bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, min_pt=38.0, name=nm(), anim_role="static")
-    ctx.add_tb(dial_cx - 170, dial_cy + 58, 340, 56, st.get("dial_sub", ""), pt=17.0, col=c.acc, role="title", bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, name=nm(), anim_role="static")
+    ctx.add_tb(dial_cx - 160, dial_cy - 122, 320, 36, "同频坐标", pt=12.5, col=c.muted, role="eyebrow", align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, name=nm(), anim_role="static")
+    ctx.add_art_heading(dial_cx - 180, dial_cy - 80, 360, 134, st.get("dial_big", ""), pt=70.0 if ctx.is_rich() else 60.0, col_hex=c.ink_hx, accent_hex=c.acc_hx, style_variant="kpi_hero", align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, min_pt=40.0, name=nm(), anim_role="static")
+    ctx.add_tb(dial_cx - 170, dial_cy + 58, 340, 56, st.get("dial_sub", ""), pt=18.0, col=c.acc, role="title", bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, name=nm(), anim_role="static")
 
 
 # ======================================================================
@@ -330,48 +347,58 @@ def render_process_chevron(ctx: SlideContext) -> None:
   if track_x1 > track_x0:
     ctx.add_line(track_x0, rail_y - 0.75, track_x1 - track_x0, 1.5, color=c.line, alpha=85, anim_role="header")
 
+  pals = ctx.pop_palette()
   for si, st in enumerate(steps):
     cx = sb.x + si * (col_w + gutter)
-    is_first = (si == 0)
-    is_last = (si == n - 1)
-    fill_c = c.acc if (is_first or is_last) else c.bg
-    num_c = c.on_acc if (is_first or is_last) else c.acc
+    scol = pals[si % len(pals)]
 
-    # Directional chevron cue midway on rail between nodes
     if si < n - 1:
-      mid_x = cx + col_w + gutter * 0.5 - 6.0
+      mid_x = cx + col_w + gutter * 0.5 - 8.0
       ctx.add_shape_kind(
-          MSO_SHAPE.ISOSCELES_TRIANGLE, mid_x, rail_y - 7.0, 12.0, 14.0,
-          fill=c.acc, alpha=70, rot=90.0, anim_role=f"item_{si}", anim_group=si,
+          MSO_SHAPE.ISOSCELES_TRIANGLE, mid_x, rail_y - 9.0, 16.0, 18.0,
+          fill=scol, alpha=82, rot=90.0, anim_role=f"item_{si}", anim_group=si,
       )
 
-    # Numbered circle node
-    ctx.add_oval(
-        cx, rail_y - node_sz * 0.5, node_sz, node_sz,
-        fill=fill_c, border=c.acc, border_pt=2.0,
-        anim_role=f"item_{si}", anim_group=si,
-    )
-    num_str = str(st.get("num") or f"{si + 1:02d}")
-    ctx.add_tb(
-        cx, rail_y - node_sz * 0.5, node_sz, node_sz, num_str,
-        pt=18.0 if n <= 4 else 16.0, col=num_c, role="kpi", bold=True,
-        align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, autofit=False,
-        anim_role=f"item_{si}", anim_group=si,
-    )
+    if ctx.is_rich():
+      ctx.add_organic_wash(cx - 16, rail_y - node_sz * 0.85, node_sz * 1.9, node_sz * 1.9, scol, alpha=20, anim_role="bg")
+      num_str = str(st.get("num") or f"{si + 1:02d}")
+      ctx.add_art_heading(
+          cx - 6, rail_y - 52, node_sz + 62, 92, num_str,
+          pt=56.0 if n <= 4 else 48.0, col_hex=scol, style_variant="kpi_hero",
+          rot=(-3.0 if si % 2 == 0 else 2.5), valign=MSO_ANCHOR.MIDDLE,
+          anim_role=f"item_{si}", anim_group=si,
+      )
+    else:
+      is_first = (si == 0)
+      is_last = (si == n - 1)
+      fill_c = c.acc if (is_first or is_last) else c.bg
+      num_c = c.on_acc if (is_first or is_last) else c.acc
+      ctx.add_oval(
+          cx, rail_y - node_sz * 0.5, node_sz, node_sz,
+          fill=fill_c, border=c.acc, border_pt=2.0,
+          anim_role=f"item_{si}", anim_group=si,
+      )
+      num_str = str(st.get("num") or f"{si + 1:02d}")
+      ctx.add_tb(
+          cx, rail_y - node_sz * 0.5, node_sz, node_sz, num_str,
+          pt=18.0 if n <= 4 else 16.0, col=num_c, role="kpi", bold=True,
+          align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, autofit=False,
+          anim_role=f"item_{si}", anim_group=si,
+      )
 
-    # Open bare step column below rail (ZERO card boxes!)
-    ty = rail_y + node_sz * 0.5 + 48.0
-    ctx.add_tb(cx, ty, col_w, 62, st.get("title", ""), pt=20.0 if n <= 4 else 17.5, col=c.ink, role="title", bold=True, ls=1.26, min_pt=13.5, anim_role=f"item_{si}", anim_group=si)
-    ctx.add_line(cx, ty + 70, 40.0, 2.5, color=(c.acc if is_first else c.line), anim_role=f"item_{si}", anim_group=si)
+    # Open bare step column below rail (ZERO card boxes, WordArt titles!)
+    ty = rail_y + node_sz * 0.5 + 38.0
+    ctx.add_art_heading(cx, ty, col_w, 66, st.get("title", ""), pt=24.0 if (ctx.is_rich() and n <= 4) else (20.5 if ctx.is_rich() else 17.5), col_hex=c.ink_hx, accent_hex=scol, style_variant="accent", ls=1.22, min_pt=14.0, anim_role=f"item_{si}", anim_group=si)
+    ctx.add_highlight_strip(cx, ty + 72, 68.0, 7.0, color=scol, alpha=68, rot=-1.2, anim_role=f"item_{si}", anim_group=si)
 
     tag = str(st.get("output_tag") or "").strip()
     ft_y = sb.bottom - 88.0
     body_h = max(120.0, (ft_y - 26.0) - (ty + 94.0))
-    ctx.add_tb(cx, ty + 94.0, col_w, body_h, st.get("body", ""), pt=14.0 if n <= 4 else 13.0, col=c.muted, role="body", ls=1.56, min_pt=11.0, anim_role=f"item_{si}", anim_group=si)
+    ctx.add_tb(cx, ty + 94.0, col_w, body_h, st.get("body", ""), pt=15.8 if (ctx.is_rich() and n <= 4) else (14.2 if ctx.is_rich() else 13.0), col=c.ink if ctx.is_rich() else c.muted, role="body", ls=1.52, min_pt=11.0, anim_role=f"item_{si}", anim_group=si)
 
     if tag:
-      ctx.add_line(cx, ft_y, col_w, 0.75, color=c.line, alpha=75, anim_role=f"item_{si}", anim_group=si)
-      ctx.add_tb(cx, ft_y + 12, col_w, 34, tag, pt=11.5, col=(c.acc if is_first or is_last else c.muted), role="mono", bold=True, valign=MSO_ANCHOR.MIDDLE, anim_role=f"item_{si}", anim_group=si)
+      ctx.add_highlight_strip(cx, ft_y + 18, col_w * 0.78, 12.0, color=scol, alpha=26, rot=-1.2, anim_role=f"item_{si}", anim_group=si)
+      ctx.add_tb(cx, ft_y + 8, col_w, 36, tag, pt=12.5, col=scol, role="mono", bold=True, valign=MSO_ANCHOR.MIDDLE, anim_role=f"item_{si}", anim_group=si)
 
 
 # ======================================================================
@@ -410,10 +437,13 @@ def render_quadrant_matrix(ctx: SlideContext) -> None:
       (mid_x, mid_y),      # 3: Bottom-right
   ]
 
-  # Draw single highlight wash FIRST behind axes
+  # Highlight wash behind star quadrant: vibrant soft circle in rich mode (zero rectangular highlight box!)
   if 0 <= hi_idx < len(slots):
     hx, hy = slots[hi_idx]
-    ctx.add_rect(hx + 4, hy + 4, qw - 8, qh - 8, fill=c.acc_soft, border=None, anim_role="visual")
+    if ctx.is_rich():
+      ctx.add_organic_wash(hx + 8, hy + 8, qw - 16, qh - 16, c.acc_hx, alpha=16, anim_role="visual")
+    else:
+      ctx.add_rect(hx + 4, hy + 4, qw - 8, qh - 8, fill=c.acc_soft, border=None, anim_role="visual")
 
   # Crisp 2x2 crosshair axes with subtle arrow caps at high ends
   ctx.add_line(mx_x, mid_y - 0.75, mx_w, 1.5, color=c.ink, alpha=70, anim_role="visual")
@@ -488,52 +518,79 @@ def render_layered_architecture(ctx: SlideContext) -> None:
   mod_area_x = sb.x + lbl_w + 18.0
   mod_area_w = stack_w - lbl_w - 18.0
 
+  # Clean horizontal architecture stack — ZERO 20+ bordered module boxes in rich mode!
+  pals = ctx.pop_palette()
   for li, layer in enumerate(layers):
     ly = stack_y + li * (row_h + gap_y)
     is_acc = bool(layer.get("accent", False))
+    lcol = pals[li % len(pals)]
 
-    # Left layer label block
-    lfill = c.acc if (is_acc and not c.is_hero) else c.surf_alt
-    ltext = c.on_acc if (is_acc and not c.is_hero) else c.ink
-    lsub = _mix_hex(c.acc_hx, c.on_acc_hx, 0.78) if (is_acc and not c.is_hero) else c.muted
-    ctx.add_rect(sb.x, ly, lbl_w, row_h, fill=lfill, border=None, rounded=True, corner_radius=0.04, anim_role=f"item_{li}", anim_group=li)
-    if not is_acc:
-      ctx.add_rect(sb.x, ly, 4.5, row_h, fill=c.acc, anim_role=f"item_{li}", anim_group=li)
+    if ctx.is_rich():
+      # Open horizontal band: soft wash + bold vertical color slash + WordArt layer name + floating bare module terms!
+      ctx.add_highlight_strip(sb.x, ly + 8, 10.0, row_h - 16, color=lcol, alpha=82 if is_acc else 56, rot=0.0, anim_role=f"item_{li}", anim_group=li)
+      if is_acc:
+        ctx.add_organic_wash(sb.x - 16, ly - 10, stack_w + 20, row_h + 24, lcol, alpha=14, anim_role="bg")
+      ctx.add_line(sb.x, ly + row_h + gap_y * 0.45, stack_w, 0.85, color=lcol, alpha=38, anim_role=f"item_{li}", anim_group=li)
+      has_sub = bool(str(layer.get("subtitle") or "").strip())
+      if has_sub:
+        ctx.add_art_heading(sb.x + 26, ly + row_h * 0.5 - 38, lbl_w - 28, 44, layer.get("name", ""), pt=22.0 if n <= 4 else 18.0, col_hex=lcol, style_variant="accent", valign=MSO_ANCHOR.BOTTOM, min_pt=14.0, anim_role=f"item_{li}", anim_group=li)
+        ctx.add_tb(sb.x + 26, ly + row_h * 0.5 + 8, lbl_w - 28, 30, layer.get("subtitle", ""), pt=12.5, col=c.muted, role="body", valign=MSO_ANCHOR.TOP, min_pt=10.0, anim_role=f"item_{li}", anim_group=li)
+      else:
+        ctx.add_art_heading(sb.x + 26, ly + 8, lbl_w - 28, row_h - 16, layer.get("name", ""), pt=23.0 if n <= 4 else 19.0, col_hex=lcol, style_variant="accent", valign=MSO_ANCHOR.MIDDLE, min_pt=14.0, anim_role=f"item_{li}", anim_group=li)
 
-    has_sub = bool(str(layer.get("subtitle") or "").strip())
-    if has_sub:
-      ctx.add_tb(sb.x + 22, ly + row_h * 0.5 - 32, lbl_w - 36, 36, layer.get("name", ""), pt=16.5 if n <= 4 else 14.5, col=ltext, role="title", bold=True, valign=MSO_ANCHOR.BOTTOM, min_pt=12.0, anim_role=f"item_{li}", anim_group=li)
-      ctx.add_tb(sb.x + 22, ly + row_h * 0.5 + 4, lbl_w - 36, 28, layer.get("subtitle", ""), pt=11.0, col=lsub, role="body", valign=MSO_ANCHOR.TOP, min_pt=9.5, anim_role=f"item_{li}", anim_group=li)
+      mods = list(layer.get("modules", []))[:5]
+      if mods:
+        mgap = 24.0
+        mw = (mod_area_w - mgap * (len(mods) - 1)) / len(mods)
+        for mi, mod in enumerate(mods):
+          mx = mod_area_x + mi * (mw + mgap)
+          if mi > 0:
+            ctx.add_tb(mx - mgap * 0.5 - 24.0, ly + 8, 48.0, row_h - 16, "/", pt=22.0, col=lcol, role="mono", bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, autofit=False, anim_role=f"item_{li}", anim_group=li)
+          ctx.add_highlight_strip(mx + 6, ly + row_h * 0.62, mw - 12, 12.0, color=lcol, alpha=22 if is_acc else 14, rot=(-1.2 if mi % 2 == 0 else 1.2), anim_role=f"item_{li}", anim_group=li)
+          ctx.add_tb(mx + 8, ly + 8, mw - 16, row_h - 16, str(mod), pt=17.5 if n <= 4 else 15.0, col=c.ink, role="body", bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, min_pt=11.5, anim_role=f"item_{li}", anim_group=li)
     else:
-      ctx.add_tb(sb.x + 22, ly + 8, lbl_w - 36, row_h - 16, layer.get("name", ""), pt=17.0 if n <= 4 else 15.0, col=ltext, role="title", bold=True, valign=MSO_ANCHOR.MIDDLE, min_pt=12.0, anim_role=f"item_{li}", anim_group=li)
+      lfill = c.acc if (is_acc and not c.is_hero) else c.surf_alt
+      ltext = c.on_acc if (is_acc and not c.is_hero) else c.ink
+      lsub = _mix_hex(c.acc_hx, c.on_acc_hx, 0.78) if (is_acc and not c.is_hero) else c.muted
+      ctx.add_rect(sb.x, ly, lbl_w, row_h, fill=lfill, border=None, rounded=True, corner_radius=0.04, anim_role=f"item_{li}", anim_group=li)
+      if not is_acc:
+        ctx.add_rect(sb.x, ly, 4.5, row_h, fill=c.acc, anim_role=f"item_{li}", anim_group=li)
+      has_sub = bool(str(layer.get("subtitle") or "").strip())
+      if has_sub:
+        ctx.add_tb(sb.x + 22, ly + row_h * 0.5 - 32, lbl_w - 36, 36, layer.get("name", ""), pt=16.5 if n <= 4 else 14.5, col=ltext, role="title", bold=True, valign=MSO_ANCHOR.BOTTOM, min_pt=12.0, anim_role=f"item_{li}", anim_group=li)
+        ctx.add_tb(sb.x + 22, ly + row_h * 0.5 + 4, lbl_w - 36, 28, layer.get("subtitle", ""), pt=11.0, col=lsub, role="body", valign=MSO_ANCHOR.TOP, min_pt=9.5, anim_role=f"item_{li}", anim_group=li)
+      else:
+        ctx.add_tb(sb.x + 22, ly + 8, lbl_w - 36, row_h - 16, layer.get("name", ""), pt=17.0 if n <= 4 else 15.0, col=ltext, role="title", bold=True, valign=MSO_ANCHOR.MIDDLE, min_pt=12.0, anim_role=f"item_{li}", anim_group=li)
+      mods = list(layer.get("modules", []))[:5]
+      if mods:
+        mgap = 14.0
+        mw = (mod_area_w - mgap * (len(mods) - 1)) / len(mods)
+        mfill = c.acc_soft if (is_acc and not c.is_hero) else c.surf
+        mborder = None if is_acc else c.line
+        for mi, mod in enumerate(mods):
+          mx = mod_area_x + mi * (mw + mgap)
+          ctx.add_rect(mx, ly, mw, row_h, fill=mfill, border=mborder, border_pt=0.75, rounded=True, corner_radius=0.04, anim_role=f"item_{li}", anim_group=li)
+          ctx.add_tb(mx + 12, ly + 8, mw - 24, row_h - 16, str(mod), pt=14.0 if n <= 4 else 12.5, col=(c.acc if is_acc and not c.is_hero else c.ink), role="body", bold=is_acc, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, min_pt=10.5, anim_role=f"item_{li}", anim_group=li)
 
-    # Right modular components inside this layer
-    mods = list(layer.get("modules", []))[:5]
-    if mods:
-      mgap = 14.0
-      mw = (mod_area_w - mgap * (len(mods) - 1)) / len(mods)
-      mfill = c.acc_soft if (is_acc and not c.is_hero) else c.surf
-      mborder = None if is_acc else c.line
-      for mi, mod in enumerate(mods):
-        mx = mod_area_x + mi * (mw + mgap)
-        ctx.add_rect(mx, ly, mw, row_h, fill=mfill, border=mborder, border_pt=0.75, rounded=True, corner_radius=0.04, anim_role=f"item_{li}", anim_group=li)
-        ctx.add_tb(mx + 12, ly + 8, mw - 24, row_h - 16, str(mod), pt=14.0 if n <= 4 else 12.5, col=(c.acc if is_acc and not c.is_hero else c.ink), role="body", bold=is_acc, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, min_pt=10.5, anim_role=f"item_{li}", anim_group=li)
-
-  # Optional full-height vertical side pillar (e.g. governance / security / feedback)
+  # Optional full-height vertical side pillar — borderless organic wash in rich mode!
   if side is not None:
     px0 = sb.x + stack_w + sb.w * 0.03
     pw0 = sb.right - px0
-    ctx.add_rect(px0, stack_y, pw0, stack_h, fill=c.surf_alt, border=None, rounded=True, corner_radius=0.03, anim_role="callout")
-    ctx.add_rect(px0, stack_y, pw0, 5.0, fill=c.acc, anim_role="callout")
-    ctx.add_tb(px0 + 20, stack_y + 20, pw0 - 40, 96, side.get("title", ""), pt=16.0, col=c.ink, role="title", bold=True, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.28, min_pt=12.5, anim_role="callout")
+    if ctx.is_rich():
+      ctx.add_organic_wash(px0 - 20, stack_y - 10, pw0 + 60, stack_h + 20, pals[2], alpha=14, anim_role="callout")
+      ctx.add_highlight_strip(px0, stack_y + 12, 8.0, stack_h - 24, color=pals[2], alpha=68, rot=0.0, anim_role="callout")
+    else:
+      ctx.add_rect(px0, stack_y, pw0, stack_h, fill=c.surf_alt, border=None, rounded=True, corner_radius=0.03, anim_role="callout")
+      ctx.add_rect(px0, stack_y, pw0, 5.0, fill=c.acc, anim_role="callout")
+    ctx.add_art_heading(px0 + 22, stack_y + 18, pw0 - 32, 98, side.get("title", ""), pt=22.0 if ctx.is_rich() else 16.0, col_hex=pals[2] if ctx.is_rich() else c.ink_hx, style_variant="section", align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.22, min_pt=14.0, anim_role="callout")
     sitems = list(side.get("items", []))[:4]
     if sitems:
       top_i = stack_y + 126.0
-      ih = (stack_h - 144.0) / len(sitems)
+      ih = (stack_h - 140.0) / len(sitems)
       for si, txt in enumerate(sitems):
         iy = top_i + si * ih
-        ctx.add_line(px0 + 28, iy, pw0 - 56, 0.75, color=c.line, alpha=70, anim_role="callout")
-        ctx.add_tb(px0 + 24, iy + 8, pw0 - 48, ih - 16, str(txt), pt=13.2, col=c.muted, role="body", align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.42, min_pt=10.5, anim_role="callout")
+        ctx.add_line(px0 + 28, iy, pw0 - 46, 0.85, color=pals[2], alpha=42, anim_role="callout")
+        ctx.add_tb(px0 + 24, iy + 8, pw0 - 36, ih - 16, str(txt), pt=15.5 if ctx.is_rich() else 13.2, col=c.ink if ctx.is_rich() else c.muted, role="body", bold=ctx.is_rich(), align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, ls=1.38, min_pt=11.0, anim_role="callout")
 
 
 # ======================================================================
@@ -592,15 +649,23 @@ def render_cycle_flywheel(ctx: SlideContext) -> None:
           fill=c.acc, rot=rot_deg, anim_role="visual",
       )
 
-  # Polar-positioned node cards
+  # Polar-positioned nodes — ZERO rounded rectangle card boxes in rich mode!
+  pals = ctx.pop_palette()
   for i, nd in enumerate(nodes):
     ang = math.radians(-90.0 + i * (360.0 / max(1, n)))
     nx = cx + math.cos(ang) * orbit_r - node_w * 0.5
     ny = cy + math.sin(ang) * orbit_r - node_h * 0.5
-    ctx.add_rect(nx, ny, node_w, node_h, fill=c.surf, border=c.line, border_pt=0.8, rounded=True, corner_radius=0.06, anim_role=f"item_{i}", anim_group=i)
-    ctx.add_rect(nx, ny, node_w, 3.5, fill=(c.acc if i == 0 else c.sec), anim_role=f"item_{i}", anim_group=i)
-    ctx.add_tb(nx + 16, ny + 12, node_w - 32, 36, f"{i + 1:02d} · {nd.get('title', '')}", pt=13.5 if n <= 4 else 12.0, col=c.ink, role="title", bold=True, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, min_pt=10.5, anim_role=f"item_{i}", anim_group=i)
-    ctx.add_tb(nx + 16, ny + 50, node_w - 32, node_h - 56, nd.get("desc", ""), pt=10.8 if n <= 4 else 10.0, col=c.muted, role="body", ls=1.32, min_pt=9.0, anim_role=f"item_{i}", anim_group=i)
+    ncol = pals[i % len(pals)]
+    if ctx.is_rich():
+      ctx.add_organic_wash(nx - 10, ny - 10, node_w + 20, node_h + 20, ncol, alpha=20, anim_role=f"item_{i}", anim_group=i)
+      ctx.add_highlight_strip(nx + 12, ny + 8, node_w * 0.58, 8.0, color=ncol, alpha=70, rot=(-1.8 if i % 2 == 0 else 1.8), anim_role=f"item_{i}", anim_group=i)
+      ctx.add_art_heading(nx + 12, ny + 14, node_w - 24, 46, f"{i + 1:02d} · {nd.get('title', '')}", pt=18.0 if n <= 4 else 15.5, col_hex=ncol, style_variant="accent", align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, min_pt=12.0, anim_role=f"item_{i}", anim_group=i)
+      ctx.add_tb(nx + 14, ny + 62, node_w - 28, node_h - 66, nd.get("desc", ""), pt=13.0 if n <= 4 else 11.5, col=c.ink, role="body", align=PP_ALIGN.CENTER, ls=1.34, min_pt=9.5, anim_role=f"item_{i}", anim_group=i)
+    else:
+      ctx.add_rect(nx, ny, node_w, node_h, fill=c.surf, border=c.line, border_pt=0.8, rounded=True, corner_radius=0.06, anim_role=f"item_{i}", anim_group=i)
+      ctx.add_rect(nx, ny, node_w, 3.5, fill=(c.acc if i == 0 else c.sec), anim_role=f"item_{i}", anim_group=i)
+      ctx.add_tb(nx + 16, ny + 12, node_w - 32, 36, f"{i + 1:02d} · {nd.get('title', '')}", pt=13.5 if n <= 4 else 12.0, col=c.ink, role="title", bold=True, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, min_pt=10.5, anim_role=f"item_{i}", anim_group=i)
+      ctx.add_tb(nx + 16, ny + 50, node_w - 32, node_h - 56, nd.get("desc", ""), pt=10.8 if n <= 4 else 10.0, col=c.muted, role="body", ls=1.32, min_pt=9.0, anim_role=f"item_{i}", anim_group=i)
 
   # Right open leverage insights column (zero boxes!)
   rx = sb.x + left_w + sb.w * 0.04

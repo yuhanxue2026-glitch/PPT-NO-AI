@@ -370,6 +370,8 @@ def _resolve_v2_options(
   cli_am = getattr(args, "anim_mode", None)
   cli_pr = getattr(args, "palette_rhythm", None)
   cli_pc = getattr(args, "pace", None)
+  cli_dn = getattr(args, "density", None)
+  cli_wa = getattr(args, "wordart_mode", None)
 
   return {
       "transition_preset": cli_tp if cli_tp != "auto" else str(bp.get("transition_preset") or req_d.get("transition_preset") or "auto"),
@@ -378,6 +380,8 @@ def _resolve_v2_options(
       "anim_mode": cli_am if cli_am is not None else str(bp.get("anim_mode") or req_d.get("anim_mode") or "stagger"),
       "palette_rhythm": cli_pr if cli_pr is not None else str(bp.get("palette_rhythm") or req_d.get("palette_rhythm") or "editorial_wave"),
       "pace": cli_pc if cli_pc is not None else str(bp.get("pace") or req_d.get("pace") or "cinema"),
+      "density": cli_dn if cli_dn is not None else str(bp.get("density") or req_d.get("density") or "rich"),
+      "wordart_mode": cli_wa if cli_wa is not None else str(bp.get("wordart_mode") or req_d.get("wordart_mode") or "all"),
   }
 
 
@@ -1170,9 +1174,9 @@ def _audit_cover_closing_pptx(prs: Any) -> dict[str, Any]:
         continue
       if sh.has_text_frame and sh.text_frame.text.strip():
         text_count += 1
-      # Flag any visible rectangular/rounded-rect box on cover/closing (excluding full-bleed scrim, thin hairlines <=16px, and offscreen Morph FX anchors)
+      # Flag any visible rectangular/rounded-rect box on cover/closing (excluding full-bleed scrim, thin hairlines <=16px, and decorative fx_ / offscreen Morph anchors)
       if sh.shape_type == 1:  # AUTO_SHAPE
-        if nm.startswith("!!fx_") or nm in ("backdrop_scrim", "bg_canvas"):
+        if nm.startswith(("!!fx_", "fx_")) or nm in ("backdrop_scrim", "bg_canvas"):
           continue
         if l_px >= 1920 or t_px >= 1080 or (l_px + w_px) <= 0 or (t_px + h_px) <= 0:
           continue
@@ -1474,11 +1478,13 @@ def cmd_build_pptx(args: argparse.Namespace) -> None:
       anim_mode=v2_opts["anim_mode"],
       palette_rhythm=v2_opts["palette_rhythm"],
       pace=v2_opts["pace"],
+      density=v2_opts["density"],
+      wordart_mode=v2_opts["wordart_mode"],
   )
   print(
       f"Success! Built PPTX: {res['output']} "
       f"({res['slide_count']} slides / {res['pptx_slide_count']} total w/ {res['bridge_count']} bridges, "
-      f"preset={res['transition_preset']}, pace={res['pace']}, chrome={res['chrome_style']}, anim={res['anim_mode']}, seed={res['effect_seed']})"
+      f"preset={res['transition_preset']}, pace={res['pace']}, density={res['density']}, wordart={res['wordart_mode']}, chrome={res['chrome_style']}, anim={res['anim_mode']}, seed={res['effect_seed']})"
   )
 
 
@@ -1499,6 +1505,8 @@ def cmd_patch_slide(args: argparse.Namespace) -> None:
       anim_mode=v2_opts["anim_mode"],
       palette_rhythm=v2_opts["palette_rhythm"],
       pace=v2_opts["pace"],
+      density=v2_opts["density"],
+      wordart_mode=v2_opts["wordart_mode"],
   )
   print(f"Success! Patched slide {res['patched_slide']} ({res['archetype']}) -> {res['output']}")
 
@@ -1664,6 +1672,8 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       anim_mode=v2_opts["anim_mode"],
       palette_rhythm=v2_opts["palette_rhythm"],
       pace=v2_opts["pace"],
+      density=v2_opts["density"],
+      wordart_mode=v2_opts["wordart_mode"],
   )
   build_res["seed_source"] = seed_source
 
@@ -1706,6 +1716,8 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       "seed_source": seed_source,
       "transition_preset": build_res["transition_preset"],
       "pace": build_res["pace"],
+      "density": build_res["density"],
+      "wordart_mode": build_res["wordart_mode"],
       "chrome_style": build_res["chrome_style"],
       "anim_mode": build_res["anim_mode"],
       "palette_rhythm": build_res["palette_rhythm"],
@@ -1738,6 +1750,8 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       "best_player": build_res["best_player"],
       "transition_preset": build_res["transition_preset"],
       "pace": build_res["pace"],
+      "density": build_res["density"],
+      "wordart_mode": build_res["wordart_mode"],
       "chrome_style": build_res["chrome_style"],
       "anim_mode": build_res["anim_mode"],
       "palette_rhythm": build_res["palette_rhythm"],
@@ -1756,6 +1770,8 @@ def cmd_auto_build(args: argparse.Namespace) -> None:
       "image_slides": f"{aud.get('image_policy', {}).get('image_slide_count', 0)}/{aud.get('image_policy', {}).get('total_slides', 0)} (min {aud.get('image_policy', {}).get('required_image_slides', 0)})",
       "ai_image_count": aud.get("image_policy", {}).get("ai_image_count", 0),
       "cover_closing_boxes": len(aud.get("cover_closing_audit", {}).get("forbidden_boxes", [])),
+      "wordart_shapes": aud.get("style_energy_audit", {}).get("wordart_shape_count", 0),
+      "content_boxes": aud.get("style_energy_audit", {}).get("visible_content_boxes", 0),
       "empty_image_slots": len(build_res.get("empty_image_slots", [])),
       "downsampled_images": len(build_res.get("downsampled_images", [])),
       "build_report": str(build_report_path),
@@ -2126,6 +2142,23 @@ def cmd_audit_pptx(args: argparse.Namespace, build_meta: dict[str, Any] | None =
 
   timing_valid = (len(duplicate_ctn_ids) == 0 and len(dangling_spids) == 0)
 
+  wordart_shape_count = 0
+  visible_content_boxes = 0
+  for sl in prs.slides:
+    if _is_bridge_slide(sl):
+      continue
+    for sh in sl.shapes:
+      nm = str(getattr(sh, "name", "") or "")
+      if sh.has_text_frame and ("a:gradFill" in sh._element.xml) and ("a:outerShdw" in sh._element.xml):
+        wordart_shape_count += 1
+      elif sh.shape_type == 1:
+        if nm.startswith(("!!fx_", "fx_")) or nm in ("backdrop_scrim", "bg_canvas"):
+          continue
+        w_px = sh.width / 6350.0
+        h_px = sh.height / 6350.0
+        if w_px >= 120 and h_px >= 80 and not (w_px >= 1880 and h_px >= 1040):
+          visible_content_boxes += 1
+
   # Dim 11: 2/5 Image Density, Gemini/GPT-only AI-Draw Policy & Zero-Box Editable Cover/Closing
   cover_closing_audit = _audit_cover_closing_pptx(prs)
   skip_img_policy = bool(getattr(args, "skip_image_policy", False))
@@ -2241,6 +2274,10 @@ def cmd_audit_pptx(args: argparse.Namespace, build_meta: dict[str, Any] | None =
       # Dim 11: 2/5 image ratio, Gemini/GPT-only AI-draw policy & zero-box editable cover/closing
       "image_policy": image_policy_audit,
       "cover_closing_audit": cover_closing_audit,
+      "style_energy_audit": {
+          "wordart_shape_count": wordart_shape_count,
+          "visible_content_boxes": visible_content_boxes,
+      },
       # Preserved legacy summary fields
       "visual_sanity": {
           "serious_vinyl_leaks": serious_vinyl_leaks,
@@ -2370,6 +2407,8 @@ def _add_v2_compile_flags(parser: argparse.ArgumentParser) -> None:
   parser.add_argument("--anim-mode", default=None, choices=["stagger", "subtle", "click", "off"], help="Native OOXML <p:timing> entrance mode")
   parser.add_argument("--palette-rhythm", default=None, choices=["editorial_wave", "light_clean", "dark_keynote", "strict_light", "strict_dark"], help="Deck light/dark/hero rhythm")
   parser.add_argument("--pace", default=None, choices=["cinema", "grand", "snappy"], help="Transition & animation speed pacing (cinema=1.0x weighted default, grand=1.35x slow luxury, snappy=0.72x brisk)")
+  parser.add_argument("--density", default=None, choices=["rich", "balanced", "minimal"], help="Visual energy & fill density (rich=human-craft maximalist full-canvas default, balanced=moderate, minimal=master minimalist opt-in)")
+  parser.add_argument("--wordart-mode", default=None, choices=["all", "hero", "off"], help="Editable DrawingML WordArt coverage (all=use everywhere default, hero=covers/sections/closing, off=flat text)")
 
 
 def main() -> None:

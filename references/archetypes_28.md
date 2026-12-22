@@ -9,7 +9,7 @@
 2. **版式多样性**：14–18 页 PPT **必须使用 ≥ 8 种不同版式**；8–12 页 ≥ 6 种；20–26 页 ≥ 10 种。
 3. **禁止连续重复**：除显式 Morph 接力组（`fan_chart_relay`、`spotlight_steps`）外，严禁连续两页使用同一版式。
 4. **破章节奏**：每个大章优先以 `section_hero`（`theme: "hero"`）开启，自动提供 `!!morph_sec_num` 与 `!!morph_hero_panel` 跨页锚点。
-5. **去方格克制**：`bento_grid` **全套限用 ≤ 1 页**（且渲染端强制截断最多 3 格）；`three_pillars`、`kpi_dashboard`、`versus_matrix`、`process_chevron`、`summary_takeaways` 均采用无边框开放留白+细分割线设计。
+5. **活人感花活满幅（默认 `--density rich` + `--wordart-mode all`）**：能用艺术字就全用原生可编辑 DrawingML 艺术字，能不用方框就不用方框，画布利用率拉至 90–95% 少留白，默认采用 4 色协调撞色、斜贴荧光笔划、出血大字水印与微倾拼贴层营造“花和乱”的人味。仅用户明确要极简大师风时传 `--density minimal`。
 6. **6 套 Chrome 外框兼容**：所有版式自动适配 `editorial_minimal` / `swiss_index` / `vertical_rail` / `bottom_ticker` / `museum_placard` / `full_bleed_cinema`。
 7. **2/5 图片底线 + 首尾实拍艺术字无方框 + Gemini/GPT 绘图红线**：
    - 全篇至少 **`ceil(总页数 × 2 / 5)` 页（40%）**必须插入真实存在的图片文件（原生独立可编辑 `<p:pic>`）。
