@@ -3,8 +3,8 @@ name: ppt-no-ai
 description: >-
   PPT — No AI v2.0: 当用户要求「做PPT / 生成PPT / 制作幻灯片 / 课程展示 / 组会汇报 / 毕业答辩 /
   路演PPT / 党建PPT / make slides / pptx」时必须使用此技能。不可用于普通闲聊、纯代码编写或非幻灯片任务。
-  两段式极速流程：Stage 1 零探索直出 10 题并停手等待；Stage 2 单行命令直出可编辑 16:9 .pptx
-  （10 大去 AI 味流派 / 70 套色板 + 28 套无框版式 + 6 套 Chrome + 65 原生转场 / 24 AE Morph / 5 两段桥接 + 10 导演流）。
+  两段式极速流程：Stage 1 零探索直出 10 题并停手等待；Stage 2 单行命令直出 100% 可编辑 16:9 .pptx
+  （默认活人感满幅去方框 + 全页可编辑艺术字 + 2/5 配图与首尾实拍无框门禁 + 10 大流派 70 色板 + 28 版式 + 6 Chrome + 65 原生转场 / 24 AE Morph / 5 两段桥接 / 10 导演流 + 11 维 COM 质检）。
 metadata:
   license: Apache-2.0
   version: 2.0.0

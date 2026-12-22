@@ -1,7 +1,9 @@
 # PPT — No AI v2.0 (`ppt-no-ai`)
 
-> **拒绝方格堆砌、拒绝廉价光斑、拒绝呆板淡出**：面向 Microsoft PowerPoint 2024 / 365（并优雅兼容 WPS）的电影级演示文稿全自动工程引擎与 Agent Skill。  
-> **Zero "AI Slop" Slides**: Turns a single prompt into publication-grade 16:9 native-editable `.pptx` decks featuring 65 four-generation OOXML transitions, 24 AE-grade programmatic Morph effects, 5 zero-pause `advTm="0"` cinema bridges, 28 open anti-box layouts, 6 distinct Chrome frames, 70 WCAG-verified palettes, and dual-track CJK/Latin typography.
+> **告别 AI 模板味与性冷淡极简**：面向 Microsoft PowerPoint 2024 / 365（并优雅兼容 WPS）的**活人感电影级 PPT 全自动工程引擎 & Agent Skill**。  
+> 默认采用**「花而有序、满幅少留白、能用艺术字就用艺术字、能不用方框就不用方框」**的人类设计师审美，内置 **2/5 配图密度与首尾实拍底图艺术字硬门禁**、**88+ 电影级沉稳慢转场与 AE Morph 魔法**、**70 套 WCAG 合规色板**以及 **11 维 PowerPoint COM 自动质检**，一句话直出 **100% 个人可编辑**的 16:9 `.pptx`。
+>
+> **Human-Crafted, Zero "AI Slop" Slides**: Turns a single prompt into vibrant, full-canvas, 100% natively editable 16:9 `.pptx` decks—defaulting to rich human-craft visual density (`--density rich`, 90–95% canvas fill), universal DrawingML WordArt (`--wordart-mode all`), borderless box-free layouts, mandatory `≥ 2/5` imagery with real-photo WordArt covers/closings, 65 four-gen OOXML transitions, 24 AE-grade Morph FX, 5 two-stage cinema bridges, 70 WCAG palettes, and an 11-dimension PowerPoint COM QA gate.
 
 ---
 
@@ -33,6 +35,20 @@
 
 ---
 
+## 核心参数速查 / Key CLI Flags
+
+| 参数 | 可选值 | 默认值 | 作用说明 |
+|---|---|---|---|
+| `--density` | `rich` \| `balanced` \| `minimal` | **`rich`** | `rich` = 活人感满幅花活默认（90–95% 画布填充、去方框、拼贴色晕与微倾层次）；`minimal` = 极简大师模式按需开启 |
+| `--wordart-mode` | `all` \| `hero` \| `off` | **`all`** | `all` = 全篇标题/章节号/KPI/金句均用原生可编辑 DrawingML 艺术字；`hero` = 仅首尾与章节页 |
+| `--pace` | `cinema` \| `grand` \| `snappy` | **`cinema`** | 转场与入场动画节奏：`cinema` 电影沉稳（1.35–2.2s）、`grand` 超慢仪式感、`snappy` 利落商务 |
+| `--transition-preset` | `auto` + 10 套导演流 | **`auto`** | 如 `ae_motion_graphics`、`cinema_morph`、`spatial_3d_stage`、`editorial_magazine` 等 |
+| `--cinema-bridges` | `off` \| `chapters` \| `full` | 依导演流 | 两段式 `advTm="0"` 过场连招（翻页一次自动完成合拢 → 定格 → 展开） |
+| `--palette-rhythm` | `editorial_wave` \| `light_clean` \| `dark_keynote` 等 | **`editorial_wave`** | 整套 PPT 的亮面 / 暗面 / 品牌主色 `hero` 冲击页明暗呼吸节奏 |
+| `--agent-model` | 如 `gemini` \| `gpt` \| 其他模型名 | 空 | 2/5 配图策略校验：仅 Gemini/GPT 允许最多 2 张非首尾页自绘图 |
+
+---
+
 ## 快速安装 / Installation
 
 确保本机已安装 [`uv`](https://docs.astral.sh/uv/)（无需提前手动安装 `python-pptx` 或 `Pillow`）。
@@ -57,8 +73,10 @@ uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py docto
 uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py list-archetypes
 uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py list-transitions
 
-# 3. 一键编译 + 10 维 PowerPoint COM 质检（以标杆蓝图为例，默认 cinema 电影沉稳节拍）
-uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py auto-build --blueprint examples/v2_keynote_tech_showcase.json --output showcase.pptx --transition-preset ae_motion_graphics --cinema-bridges chapters --pace cinema --anim-mode stagger --palette-rhythm editorial_wave
+# 3. 一键编译 + 11 维 PowerPoint COM 质检（默认 rich 活人感满幅 + all 全页艺术字 + cinema 沉稳节拍）
+uv run --with python-pptx --with pillow python -B scripts/ppt_no_ai_cli.py auto-build --blueprint examples/v2_keynote_tech_showcase.json --output showcase.pptx --density rich --wordart-mode all --transition-preset ae_motion_graphics --cinema-bridges chapters --pace cinema --anim-mode stagger --palette-rhythm editorial_wave
+
+# 如需按需切换极简大师风格，可显式追加：--density minimal --wordart-mode hero
 ```
 
 ---
@@ -72,7 +90,7 @@ ppt-no-ai/
 ├── README.md                           # 项目文档与安装指南
 ├── LICENSE                             # Apache-2.0
 ├── scripts/
-│   ├── ppt_no_ai_cli.py                # CLI 入口、28 版式校验、auto-build 与 10 维 QA 门禁
+│   ├── ppt_no_ai_cli.py                # CLI 入口、28 版式校验、auto-build 与 11 维 QA 门禁
 │   ├── render_engine.py                # 三阶段总编译门面与 HTML 导出器
 │   ├── slide_primitives.py             # OOXML 原语、3D 相机、图像裁切、三线表与动效记录器
 │   ├── typography_engine.py            # 本机字体探针与中西文/数字双轨排印引擎
